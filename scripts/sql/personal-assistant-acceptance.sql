@@ -262,14 +262,34 @@ do $progress$ declare c uuid:=(select id from pa_fixture where key='client'); k 
 end $progress$;
 -- Group8: revocation/disabled portal/stale session reject reads and even an
 -- exact committed-key retry before consulting the personal preference row.
-update public.client_businesses set client_portal_enabled=false where id=(select id from pa_fixture where key='client');
+reset role;
+do $disable_portal_fixture$ declare changed integer; begin
+ with changed_rows as (
+  update public.client_businesses set client_portal_enabled=false
+  where id=(select id from pa_fixture where key='client') and partner_id=(select id from pa_fixture where key='partner')
+  returning client_portal_enabled
+ ) select count(*) into changed from changed_rows where client_portal_enabled=false;
+ if changed<>1 then raise exception 'The exact disabled-portal fixture was not established'; end if;
+ if (select client_portal_enabled from public.client_businesses where id=(select id from pa_fixture where key='client') and partner_id=(select id from pa_fixture where key='partner')) is distinct from false then raise exception 'The disabled portal fixture was not durably readable'; end if;
+end $disable_portal_fixture$;
 set local role authenticated; select pg_temp.pa_claim('owner');
 do $portal$ declare denied boolean:=false; latest jsonb:=(select data from pa_fixture where key='latest'); begin
+ begin perform public.get_owner_personal_assistant((select id from pa_fixture where key='client')); exception when insufficient_privilege then denied:=true; end;
+ if not denied then raise exception 'Disabled portal allowed private personal preference read'; end if;
+ denied:=false;
  begin perform public.save_owner_personal_assistant((select id from pa_fixture where key='client'),(latest->>'key')::uuid,(latest->>'requestRevision')::bigint,latest->'settings'); exception when insufficient_privilege then denied:=true; end;
  if not denied then raise exception 'Disabled portal allowed committed-key personal save replay'; end if;
 end $portal$;
 reset role;
-update public.client_businesses set client_portal_enabled=true where id=(select id from pa_fixture where key='client');
+do $restore_portal_fixture$ declare changed integer; begin
+ with changed_rows as (
+  update public.client_businesses set client_portal_enabled=true
+  where id=(select id from pa_fixture where key='client') and partner_id=(select id from pa_fixture where key='partner')
+  returning client_portal_enabled
+ ) select count(*) into changed from changed_rows where client_portal_enabled=true;
+ if changed<>1 then raise exception 'The exact portal fixture was not restored'; end if;
+ if (select client_portal_enabled from public.client_businesses where id=(select id from pa_fixture where key='client') and partner_id=(select id from pa_fixture where key='partner')) is distinct from true then raise exception 'The restored portal fixture was not durably readable'; end if;
+end $restore_portal_fixture$;
 update public.memberships set status='disabled' where user_id=(select id from pa_fixture where key='owner') and client_id=(select id from pa_fixture where key='client');
 set local role authenticated; select pg_temp.pa_claim('owner');
 do $revoked$ declare denied boolean:=false; latest jsonb:=(select data from pa_fixture where key='latest'); begin
