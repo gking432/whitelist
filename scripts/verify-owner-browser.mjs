@@ -365,12 +365,12 @@ export async function main(args = process.argv.slice(2), env = process.env) {
   const installed = JSON.parse(await readFile(join(dirname(target.modulePath), "package.json"), "utf8"));
   if (installed.name !== "playwright" || installed.version !== PLAYWRIGHT_VERSION) throw new Error(`Use audited Playwright ${PLAYWRIGHT_VERSION} in the explicit CI-only module path.`);
   await mkdir(target.artifacts, { recursive: true });
-  const fixture = browserFixtureIdentity(randomBytes(6).toString("hex")), checks = [], contexts = [], diagnostics = [], initialGoogleHandoffRecovery = [];
+  const fixture = browserFixtureIdentity(randomBytes(6).toString("hex")), checks = [], contexts = [], diagnostics = [], initialGoogleHandoffRecovery = [], firstOwnerExplicitSubmit = [];
   let app, browser, failure, remainingFixtures = null, workspacePersonalization = null, foundationHttp = null, personalAssistant = null, publicReview = null, oauthConflictHttp = null, ownerOnboarding = null, googleGuestOnboarding = null, googleWorkspaceHandoff = null;
   let activeStep = null, currentPhase = "preparing browser acceptance", failurePhase = null, cleanupStatus = "not_started", checkpointTail = Promise.resolve();
   const cleanupErrors = [];
   const report = (status) => ({ kind: "owner_browser_acceptance", status, updatedAt: new Date().toISOString(), playwrightVersion: PLAYWRIGHT_VERSION,
-    checks: [...checks], activeStep, phase: currentPhase, failurePhase, cleanupStatus, cleanupErrors: [...cleanupErrors], remainingFixtures, diagnostics: [...diagnostics], workspacePersonalization, foundationHttp, personalAssistant, publicReview, oauthConflictHttp, ownerOnboarding, googleGuestOnboarding, googleWorkspaceHandoff, initialGoogleHandoffRecovery: [...initialGoogleHandoffRecovery],
+    checks: [...checks], activeStep, phase: currentPhase, failurePhase, cleanupStatus, cleanupErrors: [...cleanupErrors], remainingFixtures, diagnostics: [...diagnostics], workspacePersonalization, foundationHttp, personalAssistant, publicReview, oauthConflictHttp, ownerOnboarding, googleGuestOnboarding, googleWorkspaceHandoff, initialGoogleHandoffRecovery: [...initialGoogleHandoffRecovery], firstOwnerExplicitSubmit: [...firstOwnerExplicitSubmit],
     limitations: ["Synthetic queued provider transport only; no live OAuth, customer import or provider/model call.", "Workspace recommendation dates are explicitly synthetic disposable fixtures; genuine navigation activity is tested separately.", "Session proof reads only the project's cookies set by the normal email login, then verifies the exact token against the live current-session RPC; no Auth-cookie injection, session creation or token refresh is used.", "The separately labelled handoff fixture injects only a short-lived encrypted navigation cookie bound to that genuine actor/session. It is not Google identity, token exchange or consent proof."],
     ...(failure ? { error: redactBrowserFailure(failure.message, [target.anonKey, target.serviceKey]), serverLog: redactBrowserFailure(app?.logs() || "", [target.anonKey, target.serviceKey]) } : {}) });
   const checkpoint = async (status = "in_progress") => {
@@ -420,11 +420,21 @@ export async function main(args = process.argv.slice(2), env = process.env) {
         await page.getByRole("button", { name: "Back", exact: true }).click();
         assert.equal(await page.getByLabel("Business name", { exact: true }).inputValue(), owner.name);
         await page.getByRole("button", { name: "Next", exact: true }).click();
+        await page.getByRole("heading", { name: "What does your business do?", exact: true }).waitFor({ state: "visible" });
         await page.getByRole("button", { name: "Next", exact: true }).click();
+        await phase(`${owner.label}: timezone review must precede explicit creation`);
+        await page.getByRole("heading", { name: "What timezone does your business use?", exact: true }).waitFor({ state: "visible" });
+        assert.equal(await page.getByLabel("Timezone", { exact: true }).isEditable(), true, "Advancing to a suggested timezone must not submit the form or make it pending.");
+        const verifiedActor = observedOwnerSessionIdentity(sessionTokens.get(owner.label)); assert.ok(verifiedActor);
+        const noBusiness = await admin.from("client_businesses").select("id", { count: "exact", head: true }).eq("partner_id", fixture.partnerId).eq("name", owner.name);
+        const noReceipt = await admin.from("first_owner_workspaces").select("id", { count: "exact", head: true }).eq("user_id", verifiedActor.userId);
+        assert.equal(noBusiness.error, null); assert.equal(noBusiness.count, 0, "No business may be provisioned before the final explicit click.");
+        assert.equal(noReceipt.error, null); assert.equal(noReceipt.count, 0, "No first-owner creation receipt may exist before the final explicit click.");
         await page.getByLabel("Timezone", { exact: true }).fill("America/Chicago");
         await screenshot(page, target, `${owner.label}-filled-create-form`);
         await page.getByRole("button", { name: "Create my business", exact: true }).click(); await page.waitForURL((url) => url.pathname === "/client/onboarding");
         created = await readCreatedOwner(admin, fixture, owner);
+        firstOwnerExplicitSubmit.push({ view: owner.label, preFinalBusinessRows: noBusiness.count, preFinalReceiptRows: noReceipt.count, createdOnce: true, realUserSession: true });
         // The unchanged real provisioning UI leaves the same authoritative
         // state as a Google create interrupted before description sync: saved
         // raw facts and untouched progress. Seed navigation only, never Auth.

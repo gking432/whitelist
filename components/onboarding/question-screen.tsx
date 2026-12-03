@@ -36,7 +36,9 @@ export function QuestionScreen({ question, children, step, total, onBack, onNext
       {notice ? <p role="status" className="mx-auto mt-5 w-full max-w-xl text-center text-xs leading-6 text-slate-500">{notice}</p> : null}
       <div className="mx-auto mt-9 flex w-full max-w-xl flex-wrap items-center justify-center gap-4">
         {onBack ? <button type="button" onClick={onBack} disabled={pending} className={`inline-flex min-h-11 items-center rounded-lg px-4 text-sm text-slate-500 hover:text-slate-900 disabled:opacity-40 ${focus}`}>Back</button> : null}
-        <button type={nextType} onClick={onNext} disabled={pending || nextDisabled} className={`inline-flex min-h-12 min-w-32 items-center justify-center rounded-xl bg-blue-700 px-7 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40 ${focus}`}>{pending ? "Saving…" : nextLabel}</button>
+        {/* React may change this button to submit while advancing. Cancel this
+            click first; the final submit has no continuation handler. */}
+        <button type={nextType} onClick={onNext ? event => { event.preventDefault(); onNext(); } : undefined} disabled={pending || nextDisabled} className={`inline-flex min-h-12 min-w-32 items-center justify-center rounded-xl bg-blue-700 px-7 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40 ${focus}`}>{pending ? "Saving…" : nextLabel}</button>
         {onSkip ? <button type="button" onClick={onSkip} disabled={pending} className={`inline-flex min-h-11 items-center rounded-lg px-4 text-sm text-slate-500 hover:text-slate-900 disabled:opacity-40 ${focus}`}>Skip for now</button> : null}
       </div>
     </div>

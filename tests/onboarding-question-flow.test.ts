@@ -5,6 +5,23 @@ import test from "node:test";
 function evaluate(source: string): unknown {
   return JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "--eval", source], { encoding: "utf8", timeout: 15000, maxBuffer: 200000 }));
 }
+test("a continuation cancels native click submission before its button can become the final submit", () => {
+  const value = evaluate(`
+const Module=require('node:module'),original=Module._load,React=require('react');
+Module._load=function(name,...args){return name==='react'?{...React,useEffect(){},useId:()=> 'question',useRef:()=>({current:null})}:original.call(this,name,...args)};
+const {QuestionScreen}=require('./components/onboarding/question-screen.tsx');Module._load=original;
+const nodes=n=>!n||typeof n!=='object'?[]:[n,...React.Children.toArray(n.props?.children).flatMap(nodes)];
+const order=[];let type='button',submits=0,prevented=false;
+const continuing=nodes(QuestionScreen({question:'Description',step:2,total:3,onNext(){order.push('advance');type='submit'}})).find(n=>n.type==='button');
+continuing.props.onClick({preventDefault(){prevented=true;order.push('cancel_default')}});
+if(type==='submit'&&!prevented)submits++;
+const final=nodes(QuestionScreen({question:'Timezone',step:3,total:3,nextType:'submit',nextLabel:'Create my business'})).find(n=>n.type==='button');
+console.log(JSON.stringify({order,submits,finalType:final.props.type,finalHasContinuation:!!final.props.onClick}));`) as { order: string[]; submits: number; finalType: string; finalHasContinuation: boolean };
+  assert.deepEqual(value.order, ["cancel_default", "advance"]);
+  assert.equal(value.submits, 0);
+  assert.equal(value.finalType, "submit");
+  assert.equal(value.finalHasContinuation, false);
+});
 test("shared question screen gives each answer a heading, explicit button semantics and accessible pending/error states", () => {
   const html = evaluate(`const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),{QuestionScreen}=require('./components/onboarding/question-screen.tsx');const props={question:'What does your business do?',step:2,total:3,onBack(){},onSkip(){},error:'Check this answer',notice:'Local draft only'};console.log(JSON.stringify({normal:renderToStaticMarkup(React.createElement(QuestionScreen,props,React.createElement('textarea',{'aria-label':'Business description'}))),pending:renderToStaticMarkup(React.createElement(QuestionScreen,{...props,pending:true,nextType:'submit',nextLabel:'Create my business'}))}));`) as { normal: string; pending: string };
   assert.match(html.normal, /<h1[^>]*tabindex="-1"[^>]*>What does your business do\?/); assert.match(html.normal, /aria-label="Setup progress">Step 2 of 3/);
