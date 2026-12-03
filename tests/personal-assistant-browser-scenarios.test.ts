@@ -1,13 +1,39 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertAssistantContentClearance, assertPersonalAssistantSnapshot, assertWizardAssistantSkip, observePersonalAssistantSave, personalAssistantApi, personalAssistantRpc, personalAssistantScopeHeader, runPersonalAssistantBrowserScenarios, type AssistantBrowserContext, type AssistantObservedRequest, type AssistantObservedResponse } from "../scripts/personal-assistant-browser-scenarios.mjs";
+import { assertAssistantContentClearance, assertPersonalAssistantSnapshot, assertStoredPersonalAssistantSettings, assertWizardAssistantSkip, observePersonalAssistantSave, personalAssistantApi, personalAssistantRpc, personalAssistantScopeHeader, runPersonalAssistantBrowserScenarios, type AssistantBrowserContext, type AssistantObservedRequest, type AssistantObservedResponse } from "../scripts/personal-assistant-browser-scenarios.mjs";
 
-const snapshot = { version: 1, preferences: { answer: "yes", assistant: "muse", revision: 3 }, connection: { state: "unavailable", label: "Muse", detail: "Preference saved; connection unavailable.", canChat: false }, available: true, canEdit: true };
+const snapshot = { version: 1, preferences: { answer: "yes", assistant: "muse", connectIntent: "unanswered", revision: 3 }, connection: { state: "unavailable", label: "Muse", detail: "Preference saved; connection unavailable.", canChat: false }, available: true, canEdit: true };
 const owner = { userId: "synthetic-user", clientId: "synthetic-business" }, target = { appUrl: "http://127.0.0.1:3000", supabaseUrl: "http://127.0.0.1:54321", anonKey: "synthetic-public-key" };
 test("assistant acceptance requires complete versioned preferences and never promotes unavailable status to working chat", () => {
   assertPersonalAssistantSnapshot(snapshot);
   for (const value of [{ ...snapshot, connected: true }, { ...snapshot, preferences: { ...snapshot.preferences, revision: -1 } }, { ...snapshot, preferences: { answer: "no", assistant: "muse", revision: 1 } }, { ...snapshot, connection: { ...snapshot.connection, canChat: true } }, { ...snapshot, connection: { ...snapshot.connection, state: "setup_needed" } }, { ...snapshot, connection: { ...snapshot.connection, label: "Other account" } }, { ...snapshot, connection: { ...snapshot.connection, detail: "x".repeat(1001) } }]) assert.throws(() => assertPersonalAssistantSnapshot(value));
   assertPersonalAssistantSnapshot({ ...snapshot, preferences: { answer: "no", assistant: "workstation", revision: 4 }, connection: { ...snapshot.connection, state: "setup_needed", label: "Workstation assistant (ours)" } });
+});
+test("connection intent is private only: legacy omission normalizes, all explicit answers retain unavailable status", () => {
+  const legacy = { ...snapshot, preferences: { answer: "yes", assistant: "muse", revision: 3 } }, original = structuredClone(legacy);
+  assert.deepEqual(assertPersonalAssistantSnapshot(legacy), snapshot);
+  assert.deepEqual(legacy, original, "Normalizing a read cannot modify the supplied legacy evidence.");
+  for (const connectIntent of ["unanswered", "yes", "not_now", "skipped"]) {
+    const parsed = assertPersonalAssistantSnapshot({ ...snapshot, preferences: { ...snapshot.preferences, connectIntent } });
+    assert.equal(parsed.preferences.connectIntent, connectIntent); assert.equal(parsed.connection.state, "unavailable"); assert.equal(parsed.connection.canChat, false);
+  }
+  for (const preferences of [
+    { ...snapshot.preferences, connectIntent: null }, { ...snapshot.preferences, connectIntent: "connected" },
+    { answer: "no", assistant: null, revision: 3, connectIntent: "yes" },
+    { answer: "no", assistant: "workstation", revision: 3, connectIntent: "not_now" },
+    { answer: "skipped", assistant: null, revision: 3, connectIntent: "skipped" },
+    { ...snapshot.preferences, providerGrant: true },
+  ]) assert.throws(() => assertPersonalAssistantSnapshot({ ...snapshot, preferences }));
+  assert.throws(() => assertPersonalAssistantSnapshot({ ...snapshot, preferences: { ...snapshot.preferences, connectIntent: "yes" }, connection: { ...snapshot.connection, state: "connected", canChat: true } }));
+});
+test("durable preference evidence accepts old settings without rewriting and rejects lost intent or hidden authority", () => {
+  const preferences = assertPersonalAssistantSnapshot(snapshot).preferences;
+  const legacy = { answer: "yes", assistant: "muse" }, original = structuredClone(legacy);
+  assertStoredPersonalAssistantSettings(legacy, preferences); assert.deepEqual(legacy, original);
+  assertStoredPersonalAssistantSettings({ ...legacy, connectIntent: "yes" }, { ...preferences, connectIntent: "yes" });
+  for (const settings of [{ ...legacy, connectIntent: "not_now" }, { ...legacy, connectIntent: null }, { ...legacy, connected: true }])
+    assert.throws(() => assertStoredPersonalAssistantSettings(settings, { ...preferences, connectIntent: "yes" }));
+  assert.throws(() => assertStoredPersonalAssistantSettings(legacy, { ...preferences, connectIntent: "yes" }), /must equal the actual response/);
 });
 test("new wizard Skip retains the exact existing private choice and records only real presentation progress", () => {
   const skipped = { progress: { step: "review", skipped: ["assistant"] } };

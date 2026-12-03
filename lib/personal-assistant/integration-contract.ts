@@ -3,7 +3,7 @@ import { z } from "zod";
 /** Future integration boundary only: no retrieval, model, grant or execution API. */
 export const PERSONAL_ASSISTANT_INTEGRATION_VERSION = 1 as const;
 export const WORKSTATION_ASSISTANT_CAPABILITIES = [
-  "read_business_context", "read_customer_status", "read_team_status", "read_work_history", "read_effect_receipts", "propose_action",
+  "read_business_context", "read_customer_status", "read_team_status", "read_work_history", "read_effect_receipts",
 ] as const;
 const text = (maximum: number) => z.string().trim().min(1).max(maximum);
 const clock = z.iso.datetime({ offset: true });
@@ -25,7 +25,7 @@ export const AssistantIntegrationSchema = z.object({
   }).strict(),
   workstationAccess: z.object({ ...verificationFields,
     scope: AssistantWorkspaceScopeSchema,
-    capabilities: z.array(z.enum(WORKSTATION_ASSISTANT_CAPABILITIES)).max(6).refine(values => new Set(values).size === values.length),
+    capabilities: z.array(z.enum(WORKSTATION_ASSISTANT_CAPABILITIES)).max(WORKSTATION_ASSISTANT_CAPABILITIES.length).refine(values => new Set(values).size === values.length),
   }).strict().refine(verifiedProof),
   inWorkstationConversation: verification,
   selfApprovalAllowed: z.literal(false),
@@ -41,7 +41,7 @@ export const AssistantIntegrationSchema = z.object({
 
 export const AssistantSourceEvidenceSchema = z.object({
   scope: AssistantWorkspaceScopeSchema,
-  table: z.enum(["integration_canonical_records", "integration_object_links", "integration_sync_states", "business_records", "crm_contacts", "crm_leads", "crm_communications", "business_conversations", "business_conversation_messages", "agent_team_settings", "agent_work_items", "approval_items", "action_jobs"]),
+  table: z.enum(["integration_connections", "integration_canonical_records", "integration_object_links", "integration_sync_states", "business_records", "crm_contacts", "crm_leads", "crm_communications", "business_conversations", "business_conversation_messages", "agent_team_settings", "agent_work_items", "approval_items", "action_jobs"]),
   id: text(200),
   revision: text(200),
   sourceUpdatedAt: clock.nullable(),
@@ -119,6 +119,65 @@ export const WorkstationStatusResponseSchema = z.object({
   }
 });
 
+const sharedStream = z.enum(["message", "appointment", "customer", "lead", "note", "invoice", "payment"]);
+/** Future welcome data only. There is no sender, endpoint, grant or agent tool.
+ * A verified access proof must explicitly cover each included source/stream. */
+export const AssistantWelcomeSchema = z.object({
+  version: z.literal(PERSONAL_ASSISTANT_INTEGRATION_VERSION),
+  purpose: z.literal("answer_owner_questions_from_explicitly_shared_workspace_data"),
+  scope: AssistantWorkspaceScopeSchema,
+  checkedAt: clock,
+  access: AssistantIntegrationSchema,
+  connectedApps: z.array(z.object({
+    source: AssistantSourceEvidenceSchema.refine(value => value.table === "integration_connections"),
+    provider: text(80), label: text(100),
+    state: z.enum(["connected", "paused", "disconnected", "error", "unknown"]),
+    sharingProofId: text(200),
+    sharedReadScope: z.array(sharedStream).max(7).refine(values => new Set(values).size === values.length),
+    streams: z.array(z.object({
+      kind: sharedStream,
+      source: AssistantSourceEvidenceSchema.refine(value => value.table === "integration_sync_states").nullable(),
+      lastCompletedAt: clock.nullable(),
+      freshness: z.enum(["fresh", "stale", "partial", "missing", "error", "unknown"]),
+    }).strict()).max(7),
+  }).strict()).max(30),
+  status: WorkstationStatusResponseSchema.nullable(),
+  directAgentInstructionsAllowed: z.literal(false),
+  selfApprovalAllowed: z.literal(false),
+}).strict().superRefine((value, ctx) => {
+  const reject = (message: string) => ctx.addIssue({ code: "custom", message });
+  const scoped = (scope: z.infer<typeof AssistantWorkspaceScopeSchema>) => scope.partnerId === value.scope.partnerId && scope.clientId === value.scope.clientId;
+  const capabilities = value.access.workstationAccess.capabilities;
+  if (value.access.workstationAccess.state !== "verified" || !scoped(value.access.workstationAccess.scope)) reject("A welcome requires verified access to this exact workspace.");
+  for (const proof of [value.access.workstationAccess, value.access.inWorkstationConversation])
+    if (proof.checkedAt && Date.parse(proof.checkedAt) > Date.parse(value.checkedAt)) reject("A welcome cannot rely on a future access observation.");
+  if (value.connectedApps.length && !capabilities.includes("read_business_context")) reject("App context needs explicitly permitted business-context reading.");
+  const check = (source: z.infer<typeof AssistantSourceEvidenceSchema>) => {
+    if (!scoped(source.scope) || Date.parse(source.checkedAt) > Date.parse(value.checkedAt)) reject("Welcome evidence must belong to this workspace and observation.");
+  };
+  if (new Set(value.connectedApps.map(app => app.source.id)).size !== value.connectedApps.length) reject("Each source account appears once.");
+  for (const app of value.connectedApps) {
+    check(app.source);
+    if (new Set(app.streams.map(stream => stream.kind)).size !== app.streams.length) reject("Each source stream appears once.");
+    for (const stream of app.streams) {
+      if (!app.sharedReadScope.includes(stream.kind)) reject("An unshared stream cannot be included in a welcome.");
+      if (stream.source) {
+        check(stream.source);
+        if (stream.freshness !== stream.source.freshness) reject("Stream freshness must preserve the actual source observation.");
+      } else if (!["missing", "unknown"].includes(stream.freshness) || stream.lastCompletedAt) reject("Missing stream evidence cannot claim successful imports or freshness.");
+      if (stream.lastCompletedAt && Date.parse(stream.lastCompletedAt) > Date.parse(value.checkedAt)) reject("A completed import cannot come from the future.");
+    }
+  }
+  if (value.status) {
+    if (!scoped(value.status.scope) || Date.parse(value.status.checkedAt) > Date.parse(value.checkedAt)) reject("Status must retain its scoped observation.");
+    if ((value.status.customer || value.status.quote.state === "recorded" || value.status.replies.state !== "not_checked") && !capabilities.includes("read_customer_status")) reject("Customer status needs explicit reading permission.");
+    if (value.status.team && !capabilities.includes("read_team_status")) reject("Team status needs explicit reading permission.");
+    if (value.status.work.length && !capabilities.includes("read_work_history")) reject("Work history needs explicit reading permission.");
+    if (value.status.work.some(item => item.effect) && !capabilities.includes("read_effect_receipts")) reject("Effect receipts need explicit reading permission.");
+  }
+});
+
 export type AssistantIntegration = z.infer<typeof AssistantIntegrationSchema>;
 export type AssistantSourceEvidence = z.infer<typeof AssistantSourceEvidenceSchema>;
 export type WorkstationStatusResponse = z.infer<typeof WorkstationStatusResponseSchema>;
+export type AssistantWelcome = z.infer<typeof AssistantWelcomeSchema>;

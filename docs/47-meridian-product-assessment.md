@@ -1,5 +1,7 @@
 # Meridian: product assessment, operating model and plan
 
+**December 2 owner clarification:** Meridian must remain useful without a personal assistant. Optional assistant-use and connection-intent questions are restored by the bounded package in [build progress](46-build-progress.md) and [the connection contract](48-personal-assistant-connection-contract.md). This supersedes the assistant-question removal recommendation below. A preference is not a connection or sharing grant; personal assistants may read explicitly shared business information and communicate when asked, with no authority to direct business agents or approve their own work.
+
 Written November 27, 2026 by the incoming product, design and engineering lead. This is based on the `codex/v1-scenario-lab` branch (gking432/whitelist PR #2). I ran the app against a local Supabase with all 106 migrations, created new owners through the real sign-up screens, and drove each screen in a browser. I also read the code behind every owner area.
 
 ## 0. v1 definition (owner direction, November 27)

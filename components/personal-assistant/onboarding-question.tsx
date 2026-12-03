@@ -7,6 +7,6 @@ export function PersonalAssistantOnboardingQuestion() {
   if (!state) return null;
   return <section className="rounded-xl border border-slate-200 bg-white p-5" aria-label="Optional personal assistant preference" data-personal-assistant-onboarding>
     <PersonalAssistantPreferencesForm />
-    <p className="mt-4 text-xs leading-6 text-slate-500">This choice is personal to your account in this business. Your business manager uses shared business records. You can continue reviewing your business without answering.</p>
+    <p className="mt-4 text-xs leading-6 text-slate-500">Your choice and connection request are private preferences, not a connected account. Your business manager uses shared business records. You can continue without answering.</p>
   </section>;
 }

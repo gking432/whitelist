@@ -6,7 +6,7 @@ import { assertFoundationHttpScope, collectFoundationHttpRace, readFoundationHtt
 import { withOwnerBrowserDeadline } from "./owner-workspace-browser-scenarios.mjs";
 
 const endpoint = "/api/business/onboarding";
-const steps = ["description", "connections", "assistant", "assistant_choice", "review", "permissions", "done"];
+const steps = ["description", "connections", "assistant", "assistant_choice", "assistant_connect", "review", "permissions", "done"];
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const same = (value, expected, message) => assert.ok(JSON.stringify(value) === JSON.stringify(expected), message);
@@ -14,7 +14,7 @@ export function assertOnboardingSnapshot(value) {
   assert.ok(object(value) && value.available === true && value.canEdit === true && typeof value.profileRevision === "string" && value.profileRevision.length > 0 && value.profileRevision.length <= 80 &&
     object(value.answers) && (value.answers.description === null || typeof value.answers.description === "string" && value.answers.description.length <= 10000) && object(value.progress) &&
     Number.isSafeInteger(value.progress.revision) && value.progress.revision >= 0 && steps.includes(value.progress.step) && typeof value.progress.finished === "boolean" && value.progress.finished === (value.progress.step === "done") &&
-    Array.isArray(value.progress.skipped) && value.progress.skipped.length <= 6 && new Set(value.progress.skipped).size === value.progress.skipped.length && value.progress.skipped.every(step => steps.includes(step) && step !== "done"), "The actual saved onboarding snapshot must be complete and internally consistent.");
+    Array.isArray(value.progress.skipped) && value.progress.skipped.length <= 7 && new Set(value.progress.skipped).size === value.progress.skipped.length && value.progress.skipped.every(step => steps.includes(step) && step !== "done"), "The actual saved onboarding snapshot must be complete and internally consistent.");
   return value;
 }
 export function assertOnboardingSave(value, command, replayed) {
@@ -82,7 +82,7 @@ export async function finishInitialOwnerOnboarding({ page, target, scopeKey, bus
   await phase("initial onboarding: saved description");
   const description = (await atStep(page, "description")).getByLabel("Business description", { exact: true });
   await description.waitFor({ state: "visible" }); assert.ok((await description.inputValue()).trim().length > 0, "The wizard must retain the actual provisioned description.");
-  await page.getByText(`A sentence or two about ${businessName} is enough. You can add services, hours and policies later.`, { exact: true }).waitFor();
+  await page.getByText(`We saved this when you created ${businessName}. Edit it or continue.`, { exact: true }).waitFor();
   await assertOnboardingLayout(page);
   await clickStep(page, target, scopeKey, "description", "connections", "Next", { action: "answer", field: "description" }, phase);
   await clickStep(page, target, scopeKey, "connections", "assistant", "Skip for now", { action: "skip", step: "connections" }, phase);

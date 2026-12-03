@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertPublicReviewDenied, assertPublicReviewRect, classifyPublicReviewRequest, createPublicReviewRequestGuard, publicReviewTarget, runPublicReviewBrowserScenarios } from "../scripts/public-review-browser-scenarios.mjs";
+import { assertPublicReviewDenied, assertPublicReviewRect, assertPublicSampleContent, classifyPublicReviewRequest, createPublicReviewRequestGuard, publicReviewTarget, runPublicReviewBrowserScenarios } from "../scripts/public-review-browser-scenarios.mjs";
+
+test("interactive public samples keep fictional identity separate from private owner records", () => {
+  const banner = "Sample workspace. Explore fictional records. No accounts are connected.";
+  assertPublicSampleContent(`${banner} jayden@example.invalid`);
+  for (const content of ["No updates yet.", `${banner} owner@real-business.com`, `${banner} owner@example.test`, `${banner} owner-browser-012345abcdef`, `${banner} 11111111-1111-4111-8111-111111111111`])
+    assert.throws(() => assertPublicSampleContent(content));
+});
 
 test("public acceptance requires an explicit clean origin and artifact path before opening any context", async () => {
   assert.deepEqual(publicReviewTarget("http://127.0.0.1:3000", "/tmp/public-review-test"), { appUrl: "http://127.0.0.1:3000", artifacts: "/tmp/public-review-test" });

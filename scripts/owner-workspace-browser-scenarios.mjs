@@ -128,12 +128,12 @@ export async function assertOwnerWorkspaceNavigation(page, businessName) {
   const navigation = page.getByRole("navigation", { name: "Business navigation", exact: true }); await navigation.waitFor({ state: "visible" });
   for (const name of ["Today", "Messages", "To-do", "Calendar"]) await navigation.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
   if (await navigation.getByRole("link", { name: "Money", exact: true }).count()) {
-    for (const name of ["Money", "Manager", "Apps"]) await navigation.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
+    for (const name of ["Money", "Agents", "Apps"]) await navigation.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
   } else {
     const more = page.locator("summary").filter({ hasText: /^\s*More\s*$/ });
     const wasOpen = await more.evaluate((node) => node.parentElement.open); if (!wasOpen) await more.click();
     const extra = page.getByRole("navigation", { name: "More business navigation", exact: true });
-    for (const name of ["Money", "Manager", "Apps"]) await extra.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
+    for (const name of ["Money", "Agents", "Apps"]) await extra.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
     if (!wasOpen) await more.click();
   }
 }

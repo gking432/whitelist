@@ -39,7 +39,8 @@ export async function savePersonalAssistantPreference(scopeKey: string, input: P
   try {
     const saved = await receipt(await request("/api/business/personal-assistant", { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
       headers: { "Content-Type": "application/json", ...scopeHeaders(scopeKey) }, body: JSON.stringify(parsed.data), signal: deadline(signal) }));
-    if (saved.preferences.answer !== parsed.data.settings.answer || saved.preferences.assistant !== parsed.data.settings.assistant || saved.preferences.revision !== parsed.data.revision + 1) throw uncertain();
+    if (saved.preferences.answer !== parsed.data.settings.answer || saved.preferences.assistant !== parsed.data.settings.assistant || saved.preferences.revision !== parsed.data.revision + 1 ||
+      parsed.data.settings.connectIntent !== undefined && saved.preferences.connectIntent !== parsed.data.settings.connectIntent) throw uncertain();
     return saved;
   } catch (error) { if (error instanceof PersonalAssistantRequestError) throw error; throw uncertain(); }
 }

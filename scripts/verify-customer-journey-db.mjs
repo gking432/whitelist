@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { runOwnerOnboardingConcurrency } from "./owner-onboarding-concurrency.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const EXPECTED_MIGRATION = "20261121212831";
+export const EXPECTED_MIGRATION = "20261203020539";
 export const CONFIRMATION = "customer-journey-disposable";
 export const COVERAGE = [
   "rollback: reviewed context and enforceable authority",
@@ -519,7 +519,7 @@ async function firstOwnerConcurrencyAcceptance(target) {
  create temp table fo_personal_assistant_result(result jsonb); grant insert,select on fo_personal_assistant_result to authenticated; ${claims(ids.actorA, ids.sessionA)}
  do $personal_assistant_race$ declare snapshot jsonb; begin
   begin snapshot:=public.save_owner_personal_assistant('${clientA}','${worker === "a" ? ids.personalKeyA : ids.personalKeyB}',0,${literal(JSON.stringify(personalSettingsFor(worker)))}::jsonb);
-   if snapshot is distinct from jsonb_build_object('preferences',${literal(JSON.stringify(personalSettingsFor(worker)))}::jsonb||jsonb_build_object('revision',1),'available',true,'canEdit',true) then raise exception 'Personal-assistant race winner did not return its exact revision-one preference'; end if;
+   if snapshot is distinct from jsonb_build_object('preferences',${literal(JSON.stringify({...personalSettingsFor(worker),connectIntent:'unanswered'}))}::jsonb||jsonb_build_object('revision',1),'available',true,'canEdit',true) then raise exception 'Personal-assistant race winner did not return its exact revision-one preference'; end if;
    insert into fo_personal_assistant_result values(jsonb_build_object('won',true,'revision',(snapshot->'preferences'->>'revision')::bigint));
   exception when sqlstate 'PT409' then insert into fo_personal_assistant_result values(jsonb_build_object('won',false,'errorCode',sqlstate)); end;
  end $personal_assistant_race$;
@@ -534,10 +534,10 @@ async function firstOwnerConcurrencyAcceptance(target) {
  'settings',(select settings from public.owner_personal_assistant_preferences where user_id='${ids.actorA}' and client_id='${clientA}' and partner_id='${ids.partner}'),
  'authority',${authoritySql},'workspacePreferences',${workspacePreferencesSql}) as cj_report;`), "personal_assistant_cas_final");
     const personalWinningKey = personalWinner.worker === "a" ? ids.personalKeyA : ids.personalKeyB;
-    const personalExpectedSettings = personalSettingsFor(personalWinner.worker);
+    const personalExpectedSettings = { ...personalSettingsFor(personalWinner.worker), connectIntent: "unanswered" };
     if (personalFinal.rows !== 1 || personalFinal.scopedRows !== 1 || personalFinal.revision !== 1 || personalFinal.requestRevision !== 0 || personalFinal.requestKey !== personalWinningKey ||
-        !personalFinal.settings || Object.keys(personalFinal.settings).sort().join(",") !== "answer,assistant" ||
-        personalFinal.settings.answer !== personalExpectedSettings.answer || personalFinal.settings.assistant !== personalExpectedSettings.assistant) throw new Error("Personal-assistant CAS did not persist exactly the scoped winner's revision-one settings and request key.");
+        !personalFinal.settings || Object.keys(personalFinal.settings).sort().join(",") !== "answer,assistant,connectIntent" ||
+        personalFinal.settings.answer !== personalExpectedSettings.answer || personalFinal.settings.assistant !== personalExpectedSettings.assistant || personalFinal.settings.connectIntent !== personalExpectedSettings.connectIntent) throw new Error("Personal-assistant CAS did not persist exactly the scoped winner's revision-one settings and request key.");
     if (JSON.stringify(personalFinal.authority) !== JSON.stringify(personalBefore.authority) || JSON.stringify(personalFinal.workspacePreferences) !== JSON.stringify(personalBefore.workspacePreferences)) throw new Error("Personal-assistant CAS changed business authority, membership, execution state or workspace preferences.");
   } catch (error) { failure = error; }
   finally {

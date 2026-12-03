@@ -71,7 +71,7 @@ export function DailyBriefShell({ children, brandName, clientName, email, naviga
               <div className="mt-1.5 space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = navigationIcons[item.label as keyof typeof navigationIcons] ?? House;
-                  return <Link key={item.href} href={item.href} aria-current={active(item) ? "page" : undefined} className={`flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] ${active(item) ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"} ${focusStyle}`}><Icon aria-hidden="true" className="size-4 shrink-0" />{navigationLabel(item)}</Link>;
+                  return <Link key={item.href} href={item.href} aria-current={active(item) ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] ${active(item) ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"} ${focusStyle}`}><Icon aria-hidden="true" className="size-4 shrink-0" />{navigationLabel(item)}</Link>;
                 })}
               </div>
             </div>)}

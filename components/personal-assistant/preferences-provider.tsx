@@ -3,8 +3,9 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { PersonalAssistantRequestError, loadPersonalAssistantPreference, savePersonalAssistantPreference } from "@/lib/personal-assistant/preferences-client";
 import { PersonalAssistantSettingsSchema, type PersonalAssistantSave, type PersonalAssistantSettings, type PersonalAssistantSnapshot } from "@/lib/personal-assistant/preferences-contract";
+import { assistantSettings } from "./presentation";
 
-const emptySettings: PersonalAssistantSettings = { answer: "unanswered", assistant: null };
+const emptySettings: PersonalAssistantSettings = { answer: "unanswered", assistant: null, connectIntent: "unanswered" };
 type State = {
   snapshot: PersonalAssistantSnapshot | null; draft: PersonalAssistantSettings; busy: boolean; error: string; notice: string; reloadRequired: boolean;
   change(settings: PersonalAssistantSettings): void; save(settings?: PersonalAssistantSettings): Promise<void>; reload(): Promise<void>;
@@ -17,7 +18,7 @@ export function PersonalAssistantPreferencesProvider({ children, scopeKey }: { c
   const [busy, setBusy] = useState(true), [error, setError] = useState(""), [notice, setNotice] = useState(""), [reloadRequired, setReloadRequired] = useState(false);
   const lock = useRef(false), pending = useRef<PersonalAssistantSave | null>(null), request = useRef<AbortController | null>(null);
   function adopt(value: PersonalAssistantSnapshot) {
-    setSnapshot(value); setDraft({ answer: value.preferences.answer, assistant: value.preferences.assistant });
+    setSnapshot(value); setDraft(assistantSettings(value.preferences));
   }
   useEffect(() => {
     const controller = new AbortController(); request.current = controller;

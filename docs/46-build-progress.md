@@ -1,6 +1,22 @@
 # Application build progress
 
-Updated November 22, 2026 (America/Chicago). Resume from this file and [the parallel development brief](45-parallel-build-brief.md). Scope remains [the complete product roadmap](44-nightly-launch-roadmap.md).
+Updated December 2, 2026 (America/Chicago). Resume from this file and [the parallel development brief](45-parallel-build-brief.md). Scope remains [the complete product roadmap](44-nightly-launch-roadmap.md).
+
+## Active bounded package — December 2: optional personal assistant intent
+
+Fresh owner authorization through the supervising chat restores optional one-question onboarding: use an assistant (Yes/No/Skip), select an existing assistant, then separately request a connection (Yes/Not now/Skip). Meridian remains usable without one. Only this package is open; Twilio, model/provider connections, personal calendar/to-do, a Personal tab and notifications remain deferred.
+
+Starting source is the integrated Claude checkpoint [`269fd78e4774fdd74752fc7e8acf9db8abc39e74`](https://github.com/gking432/whitelist/commit/269fd78e4774fdd74752fc7e8acf9db8abc39e74). Its [exact run46320574531](https://github.com/gking432/whitelist/actions/runs/46320574531) passed eight jobs and actual106 migrations/100 rollback groups/18 races, then failed the first public browser assertion because it expected the old empty preview. Artifact15334076345, SHA256 `483f9a899def54d0b606ea4d69546b6c7b2db4658d0919d8734a3fa538ab001b`, remains the original failure; later browser/security/restore/release checks did not run. No registry repair is claimed: the old ECR error did not recur on that runner.
+
+Implemented source: private actor/business connection intent, independent of assistant selection and any grant; legacy preferences normalize missing intent to unanswered without rewriting saved choices. Existing session, tenant, Origin, CAS and exact latest-key/body replay boundaries remain. Migration `20261203020539_personal_assistant_connect_intent.sql` adds the optional progress step and private request-envelope presence bit, retaining the existing RPC signatures and privileges. No account, sharing, model, chat, agent command or external endpoint is created. Yes reports request saved/integration unavailable. The existing settings panel and unobstructed phone dock remain; the Claude Today/nav changes are preserved.
+
+[Developer/product contract48](48-personal-assistant-connection-contract.md) defines a future, explicitly scoped read-only welcome/status boundary. It is not sent anywhere. Proposal/command capabilities are deferred; no direct agent instructions or self-approval are allowed. Document47's assistant-removal recommendation is superseded by this owner instruction.
+
+Evidence preparation updates only presentation/onboarding mismatches introduced by the Claude source: labelled fictional sample records replace empty-state assertions, Agents is the current navigation name, saved-description guidance matches the screen, and explicit public setup entry/touch-sized navigation remain available. Anonymous transport, protected API denial, all existing browser/SQL/race/security/restore/release gates remain required. The parked stash `d380694ff934312e973c2e53b654253f6de573ac` is not applied. Unrelated document44, `gtm/`, `output/` and `sites/` are preserved.
+
+Local evidence so far: application-scoped typecheck and lint pass, excluding only the separate untracked `sites/` project via temporary local check configuration/CLI flags. Full clean tracked-checkout checks remain required in CI. New contract/route/public tests and37 SQL/harness source tests pass; these are not real SQL or provider proof. Full combined tests and isolated runtime acceptance are in progress. No local Docker/Colima, dependency install, build/server recreation or hosted fixture/migration execution occurred.
+
+Continuation: finish combined source review/tests, commit/push named package files, inspect exact CI and actual desktop/phone screenshots, correct concrete failures without retries or gate waivers, then replace this active acceptance paragraph with the sanitized runtime evidence and exact passed/unpassed gates. Report the final remote source/run to the authorized supervisor and STOP. Hosted107 rollout and any real assistant grant remain separate owner/operator gates; do not imply that this package connected Muse, Dot or another assistant.
 
 ## Completed bounded package — November 22: public questions and Google sign-in
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AssistantIntegrationSchema, WorkstationStatusResponseSchema, type AssistantSourceEvidence } from "../lib/personal-assistant/integration-contract.ts";
+import { AssistantIntegrationSchema, AssistantWelcomeSchema, WorkstationStatusResponseSchema, type AssistantSourceEvidence } from "../lib/personal-assistant/integration-contract.ts";
 
 // Structural unit values only. These are not a customer timeline or integration fixture.
 const scope = { partnerId: "11111111-1111-4111-8111-111111111111", clientId: "22222222-2222-4222-8222-222222222222" };
@@ -62,7 +62,60 @@ test("workstation access and embedded conversation are independent verified gate
     workstationAccess: { state: "verified", checkedAt, proofId: "scoped-connector-grant", scope, capabilities: ["read_customer_status"] }, inWorkstationConversation: unverified, selfApprovalAllowed: false };
   assert.equal(AssistantIntegrationSchema.safeParse(value).success, true);
   for (const changed of [{ ...value, selfApprovalAllowed: true }, { ...value, identity: { ...value.identity, providerAssistantId: null } },
-    { ...value, workstationAccess: { ...value.workstationAccess, state: "revoked" } }, { ...value, workstationAccess: { ...value.workstationAccess, capabilities: ["approve_action"] } },
+    { ...value, workstationAccess: { ...value.workstationAccess, state: "revoked" } },
+    ...["approve_action", "propose_action", "instruct_agent"].map(capability => ({ ...value, workstationAccess: { ...value.workstationAccess, capabilities: [capability] } })),
     { ...value, identity: { ...value.identity, kind: "external_shortcut" }, inWorkstationConversation: { state: "verified", checkedAt, proofId: "shortcut-is-not-chat" } }])
     assert.equal(AssistantIntegrationSchema.safeParse(changed).success, false);
+});
+
+function welcome() {
+  return {
+    version: 1, purpose: "answer_owner_questions_from_explicitly_shared_workspace_data", scope, checkedAt,
+    access: { version: 1, identity: { kind: "existing_personal_assistant", label: "Explicitly selected assistant", providerAssistantId: "verified-assistant-id" },
+      workstationAccess: { state: "verified", checkedAt, proofId: "verified-workspace-read-proof", scope, capabilities: ["read_business_context"] },
+      inWorkstationConversation: { state: "unverified", checkedAt: null, proofId: null }, selfApprovalAllowed: false },
+    connectedApps: [{ source: source("integration_connections", "exact-account-id"), provider: "google_workspace", label: "Verified account label", state: "paused", sharingProofId: "explicit-account-stream-sharing-proof",
+      sharedReadScope: ["message"], streams: [{ kind: "message", source: { ...source("integration_sync_states", "exact-stream-id"), freshness: "partial" }, lastCompletedAt: "2026-11-21T11:00:00Z", freshness: "partial" }] }],
+    status: null, directAgentInstructionsAllowed: false, selfApprovalAllowed: false,
+  };
+}
+
+test("future welcome preserves scoped paused accounts, explicit stream sharing and partial successful-history evidence", () => {
+  const value = welcome(), parsed = AssistantWelcomeSchema.parse(value);
+  assert.equal(parsed.connectedApps[0].state, "paused");
+  assert.equal(parsed.connectedApps[0].streams[0].freshness, "partial");
+  assert.equal(parsed.connectedApps[0].streams[0].lastCompletedAt, "2026-11-21T11:00:00Z");
+  const app = value.connectedApps[0], stream = app.streams[0];
+  for (const changed of [
+    { ...app, sharedReadScope: [] }, { ...app, sharingProofId: "" },
+    { ...app, source: { ...app.source, scope: { ...scope, clientId: "33333333-3333-4333-8333-333333333333" } } },
+    { ...app, streams: [{ ...stream, freshness: "fresh" }] },
+    { ...app, streams: [{ ...stream, source: null, freshness: "fresh" }] },
+    { ...app, streams: [{ ...stream, lastCompletedAt: "2026-11-22T12:00:00Z" }] },
+    { ...app, streams: [{ ...stream, rawPayload: { secret: "not-shared" } }] },
+  ]) assert.equal(AssistantWelcomeSchema.safeParse({ ...value, connectedApps: [changed] }).success, false);
+  assert.equal(AssistantWelcomeSchema.safeParse({ ...value, connectedApps: [{ ...app, streams: [{ ...stream, source: null, freshness: "missing", lastCompletedAt: null }] }] }).success, true);
+});
+
+test("connection intent or an unverified identity cannot become welcome access, agent directives or self approval", () => {
+  const value = welcome();
+  for (const changed of [
+    { ...value, access: { ...value.access, workstationAccess: { ...value.access.workstationAccess, state: "unverified", capabilities: [] } } },
+    { ...value, access: { ...value.access, workstationAccess: { ...value.access.workstationAccess, scope: { ...scope, partnerId: "33333333-3333-4333-8333-333333333333" } } } },
+    { ...value, access: { ...value.access, workstationAccess: { ...value.access.workstationAccess, capabilities: [] } } },
+    { ...value, access: { ...value.access, workstationAccess: { ...value.access.workstationAccess, checkedAt: "2026-11-22T12:00:00Z" } } },
+    { ...value, directAgentInstructionsAllowed: true }, { ...value, selfApprovalAllowed: true },
+    { ...value, preferences: { answer: "yes", assistant: "muse", connectIntent: "yes" } },
+    { ...value, instructions: "Ask the business agent to send this." },
+  ]) assert.equal(AssistantWelcomeSchema.safeParse(changed).success, false);
+});
+
+test("future welcome status uses separately allowed customer, team, work and receipt reads", () => {
+  const value = welcome(), status = { ...missing(), customer: null, missing: ["customer", ...missing().missing], historyCoverage: "bounded", work: [entry("planned")] };
+  assert.equal(AssistantWelcomeSchema.safeParse({ ...value, status }).success, false);
+  const allowed = { ...value, access: { ...value.access, workstationAccess: { ...value.access.workstationAccess, capabilities: ["read_business_context", "read_work_history"] } }, status };
+  assert.equal(AssistantWelcomeSchema.safeParse(allowed).success, true);
+  assert.equal(AssistantWelcomeSchema.safeParse({ ...allowed, status: { ...status, customer: missing().customer } }).success, false);
+  assert.equal(AssistantWelcomeSchema.safeParse({ ...allowed, status: { ...status, team: source("agent_team_settings") } }).success, false);
+  assert.equal(AssistantWelcomeSchema.safeParse({ ...allowed, status: { ...status, scope: { ...scope, clientId: "33333333-3333-4333-8333-333333333333" } } }).success, false);
 });

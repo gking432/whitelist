@@ -1,12 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assistantPreferenceSummary, assistantStatusLabel } from "../components/personal-assistant/presentation.ts";
+import { assistantConnectIntentSummary, assistantPreferenceSummary, assistantSelection, assistantSettings, assistantStatusLabel } from "../components/personal-assistant/presentation.ts";
 
 test("No and Skip never imply that the owner chose our assistant", () => {
   assert.equal(assistantPreferenceSummary({ answer: "unanswered", assistant: null }), "Not selected");
   assert.equal(assistantPreferenceSummary({ answer: "skipped", assistant: null }), "Skipped for now");
   assert.equal(assistantPreferenceSummary({ answer: "no", assistant: null }), "No personal assistant selected");
   assert.equal(assistantPreferenceSummary({ answer: "no", assistant: "workstation" }), "Workstation assistant (ours)");
+});
+test("connection intent is an unconnected preference and legacy omission remains unanswered", () => {
+  assert.deepEqual(assistantSettings({ answer: "yes", assistant: "muse" }), { answer: "yes", assistant: "muse", connectIntent: "unanswered" });
+  for (const connectIntent of ["unanswered", "yes", "not_now", "skipped"] as const) {
+    const label = assistantConnectIntentSummary({ answer: "yes", assistant: "muse", connectIntent });
+    assert.doesNotMatch(label, /connected(?!$)|ready|enabled|sharing/i);
+    if (connectIntent === "yes") assert.equal(label, "Connection requested · not connected");
+  }
+  assert.equal(assistantConnectIntentSummary({ answer: "no", assistant: "workstation" }), "Connection not requested");
+});
+test("a different assistant never inherits another assistant's connection request", () => {
+  const current = { answer: "yes", assistant: "muse", connectIntent: "yes" } as const;
+  assert.deepEqual(assistantSelection(current, "muse"), current);
+  assert.deepEqual(assistantSelection(current, "grok"), { answer: "yes", assistant: "grok", connectIntent: "unanswered" });
+  assert.deepEqual(assistantSelection({ answer: "no", assistant: "workstation" }, "other"), { answer: "yes", assistant: "other", connectIntent: "unanswered" });
 });
 test("external preference labels preserve the actual selected assistant", () => {
   assert.equal(assistantPreferenceSummary({ answer: "yes", assistant: "muse" }), "Muse");

@@ -5,4 +5,5 @@ export function classifyPublicReviewRequest(appUrl: string, requestUrl: string, 
 export function createPublicReviewRequestGuard(appUrl: string, record?: (kind: ReturnType<typeof classifyPublicReviewRequest>) => void): { permitSetup(): void; classify(request: { url(): string; method(): string }): ReturnType<typeof classifyPublicReviewRequest> };
 export function assertPublicReviewDenied(status: number, body: unknown, allowUnavailable?: boolean): "denied" | "configuration_unavailable";
 export function assertPublicReviewRect(rect: PublicReviewRect | null, viewport: { width: number; height: number }, unobscured: boolean): void;
+export function assertPublicSampleContent(body: string): void;
 export function runPublicReviewBrowserScenarios(options: { browser: { newContext(options: { viewport?: { width: number; height: number }; isMobile?: boolean; hasTouch?: boolean; locale?: string; timezoneId?: string; serviceWorkers: "block" }): Promise<object> }; appUrl: string; artifacts: string; phase?(label: string): Promise<void>; allowUnavailable?: boolean }): Promise<PublicReviewReport>;

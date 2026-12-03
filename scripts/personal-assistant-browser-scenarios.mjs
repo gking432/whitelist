@@ -16,17 +16,19 @@ export const personalAssistantScopeHeader = (owner) => ({ "X-Workstation-Scope":
 export function assertPersonalAssistantSnapshot(value) {
   assert.ok(keys(value, ["version", "preferences", "connection", "available", "canEdit"]) && value.version === 1 && value.available === true && value.canEdit === true, "A complete personal assistant snapshot is required.");
   const p = value.preferences, c = value.connection;
-  assert.ok(keys(p, ["answer", "assistant", "revision"]) && ["unanswered", "yes", "no", "skipped"].includes(p.answer) && Number.isSafeInteger(p.revision) && p.revision >= 0, "The saved assistant preference must be complete and versioned.");
+  assert.ok((keys(p, ["answer", "assistant", "revision"]) || keys(p, ["answer", "assistant", "connectIntent", "revision"])) && ["unanswered", "yes", "no", "skipped"].includes(p.answer) && Number.isSafeInteger(p.revision) && p.revision >= 0, "The saved assistant preference must be complete and versioned.");
   assert.ok(p.answer === "yes" ? ["muse", "chatgpt_dot", "grok", "other"].includes(p.assistant) : p.answer === "no" ? [null, "workstation"].includes(p.assistant) : p.assistant === null, "Assistant selection must match the explicit answer.");
+  const intent = p.connectIntent === undefined ? "unanswered" : p.connectIntent;
+  assert.ok(["unanswered", "yes", "not_now", "skipped"].includes(intent) && (p.answer === "yes" || intent === "unanswered"), "A connection intent must match the explicit external-assistant choice; it grants no access.");
   const state = p.assistant === "workstation" ? "setup_needed" : p.assistant ? "unavailable" : "not_selected";
   assert.ok(keys(c, ["state", "label", "detail", "canChat"]) && c.state === state && c.label === (labels[p.assistant] || "Personal assistant") && c.canChat === false && typeof c.detail === "string" && c.detail.length > 0 && c.detail.length <= 1000, "An unavailable or unconfigured assistant must never claim working chat.");
-  return value;
+  return { ...value, preferences: { ...p, connectIntent: intent } };
 }
 export async function personalAssistantApi(context, target, owner, body, { expected = [200], phase = async () => {}, operation = "personal assistant", origin = target.appUrl, scope = owner } = {}) {
   const response = await readFoundationHttpJson(() => body === undefined
     ? context.request.get(`${target.appUrl}${path}`, { headers: personalAssistantScopeHeader(scope), timeout: 15000 })
     : context.request.post(`${target.appUrl}${path}`, { headers: { Origin: origin, ...personalAssistantScopeHeader(scope) }, data: body, timeout: 15000 }), { expected, phase, operation });
-  if (response.status === 200) assertPersonalAssistantSnapshot(response.body);
+  if (response.status === 200) response.body = assertPersonalAssistantSnapshot(response.body);
   else assert.ok(keys(response.body, ["error"]) && typeof response.body.error === "string" && response.body.error.length <= 1000, "Denied personal preference requests must return a bounded public error.");
   return response;
 }
@@ -68,12 +70,17 @@ export async function observePersonalAssistantSave(page, appUrl, action) {
   } finally { page.off("request", record); }
 }
 async function stored(admin, fixture, owner) {
-  const read = await admin.from("owner_personal_assistant_preferences").select("settings,revision,request_key,request_revision").eq("partner_id", fixture.partnerId).eq("client_id", owner.clientId).eq("user_id", owner.userId).maybeSingle();
+  const read = await admin.from("owner_personal_assistant_preferences").select("settings,revision,request_key,request_revision,request_has_connect_intent").eq("partner_id", fixture.partnerId).eq("client_id", owner.clientId).eq("user_id", owner.userId).maybeSingle();
   assert.equal(read.error, null, "The exact scoped private preference evidence must be readable by the acceptance administrator."); return read.data;
 }
 async function assertStored(admin, fixture, owner, snapshot) {
   const row = await stored(admin, fixture, owner); assert.ok(row && row.revision === snapshot.preferences.revision && row.request_revision === row.revision - 1, "A successful UI/API save must have its actual durable revision.");
-  same(row.settings, { answer: snapshot.preferences.answer, assistant: snapshot.preferences.assistant }, "The stored scoped preference must equal the actual response.");
+  assertStoredPersonalAssistantSettings(row.settings, snapshot.preferences);
+}
+export function assertStoredPersonalAssistantSettings(settings, preferences) {
+  assert.ok(keys(settings, ["answer", "assistant"]) || keys(settings, ["answer", "assistant", "connectIntent"]), "Stored preferences contain only the allowlisted private settings.");
+  same({ ...settings, connectIntent: settings.connectIntent === undefined ? "unanswered" : settings.connectIntent },
+    { answer: preferences.answer, assistant: preferences.assistant, connectIntent: preferences.connectIntent }, "The stored scoped preference and intent must equal the actual response.");
 }
 async function effectState(admin, fixture, owners) {
   const result = {};
@@ -91,7 +98,7 @@ async function effectState(admin, fixture, owners) {
 }
 async function launcher(page) {
   const root = page.locator("[data-personal-assistant-launcher]");
-  if (!await root.evaluate((node) => node.open)) await root.getByText("Personal assistant", { exact: true }).click();
+  if (!await root.evaluate((node) => node.open)) await root.locator("summary").click();
   const panel = page.locator("[data-personal-assistant-panel]"); await panel.waitFor({ state: "visible" });
   assert.equal(await panel.locator("textarea,[contenteditable=true],input:not([type=radio]):not([type=checkbox])").count(), 0, "Preference setup must not present a working chat composer.");
   return panel;
@@ -105,6 +112,7 @@ export async function assertDisplayedPersonalAssistant(page, expected) {
   assert.equal((await panel.locator("[data-personal-assistant-selected]").innerText()).trim(), label, "The displayed private assistant must be the current actor's actual saved choice.");
   const status = expected.assistant === "workstation" ? "Setup needed" : expected.assistant ? "Integration unavailable" : "Not selected";
   assert.equal((await panel.locator("[data-personal-assistant-status]").innerText()).trim(), status);
+  if (expected.answer === "yes") assert.equal(await panel.locator("[data-personal-assistant-connect-intent]").getAttribute("data-personal-assistant-connect-intent"), expected.connectIntent, "Re-login and account switching must display the actual private connection intent.");
   await panel.getByRole("button", { name: "Close personal assistant", exact: true }).click();
 }
 async function saveUi(page, target, container, reset = false) {
@@ -137,13 +145,21 @@ async function visitWizardAssistant(owner, target, phase) {
   assert.equal(await owner.page.locator("[data-personal-assistant-launcher],nav,aside").count(), 0, "The exact onboarding question must stay free of workspace and assistant chrome.");
   return panel;
 }
-async function chooseWizardAssistant(owner, target, assistant, phase) {
+async function chooseWizardAssistant(owner, target, assistant, phase, intent = "yes", screenshot) {
   const { page } = owner;
   let panel = await wizardStep(page, "assistant"); await panel.getByRole("radio", { name: "Yes", exact: true }).check();
   panel = await wizardCommand(page, target, "assistant", "assistant_choice", "Next", { action: "navigate", step: "assistant_choice" });
   await panel.getByRole("radio", { name: labels[assistant], exact: true }).check();
-  const value = await observePersonalAssistantSave(page, target.appUrl, () => panel.getByRole("button", { name: "Next", exact: true }).click());
-  await wizardStep(page, "review");
+  await observePersonalAssistantSave(page, target.appUrl, () => panel.getByRole("button", { name: "Next", exact: true }).click());
+  panel = await wizardStep(page, "assistant_connect");
+  await panel.getByRole("heading", { name: "Do you want to connect it to this app?", exact: true }).waitFor();
+  if (screenshot) await screenshot(page, target, `${owner.label}-personal-assistant-connect-question`);
+  if (intent !== "skipped") await panel.getByRole("radio", { name: intent === "yes" ? "Yes" : "Not now", exact: true }).check();
+  const value = await observePersonalAssistantSave(page, target.appUrl, () => panel.getByRole("button", { name: intent === "skipped" ? "Skip for now" : "Next", exact: true }).click());
+  const review = await wizardStep(page, "review");
+  await review.getByText(value.connection.detail, { exact: true }).waitFor({ state: "visible" });
+  assert.equal(value.preferences.connectIntent, intent, "The separate connection answer must be saved without establishing a provider connection.");
+  assert.equal(value.connection.state, "unavailable"); assert.equal(value.connection.canChat, false);
   const progress = (await onboardingApi(owner.context, target, `${owner.userId}:${owner.clientId}`, undefined, { phase, operation: "assistant wizard consumed saved choice" })).body;
   assert.equal(progress.progress.step, "review");
   same(value.preferences, (await personalAssistantApi(owner.context, target, owner, undefined, { phase, operation: "assistant wizard saved private choice" })).body.preferences, "The new question must consume the actual saved preference before moving on.");
@@ -230,7 +246,7 @@ export async function assertMobileAssistantTabReset(page) {
 }
 export async function runPersonalAssistantBrowserScenarios({ admin, fixture, owners, target, readSession, verifySession, screenshot, phase = async () => {}, onProgress = async () => {}, env = process.env, request = fetch }) {
   assertFoundationHttpScope({ fixture, owners, target, env });
-  const report = { version: 1, status: "in_progress", activeStep: null, checks: [], fixtureCleanup: "not_started", retainedPreferencesForRelogin: true, modelCalls: false, providerWrites: false, desktopOnboardingEditUnobscured: false, phoneContentClearance: false, phoneMoneyUnobscured: false, phoneTabScrollReset: false, owners: [], limitations: ["Preferences and unavailable/setup-needed launchers only; no assistant conversation, OAuth connection, voice, model or billing operation.", "Private-schema HTTP rejection proves the schema is not exposed; public wrappers are exercised with the genuine signed-in user's JWT.", "The call-surface collision check uses a labelled presentation-only DOM fixture, not a live call.", "Temporary membership/role fixtures are cleaned here; primary private preferences remain for re-login and are removed by the runner's exact business/user cleanup."] };
+  const report = { version: 1, status: "in_progress", activeStep: null, checks: [], fixtureCleanup: "not_started", retainedPreferencesForRelogin: true, modelCalls: false, providerWrites: false, legacyPreferenceCompatibility: false, connectIntentDoesNotGrantAccess: false, desktopOnboardingEditUnobscured: false, phoneContentClearance: false, phoneMoneyUnobscured: false, phoneTabScrollReset: false, owners: [], limitations: ["Private preferences and connection intent with unavailable/setup-needed launchers only; no actual assistant conversation, welcome transmission, OAuth connection, voice, model or billing operation.", "Private-schema HTTP rejection proves the schema is not exposed; public wrappers are exercised with the genuine signed-in user's JWT.", "The legacy preference row and call-surface collision check are labelled synthetic compatibility/presentation fixtures, not a real integration or live call.", "Temporary membership/role fixtures are cleaned here; primary private preferences remain for re-login and are removed by the runner's exact business/user cleanup."] };
   const temporaryMemberships = [], roleRestores = [];
   const publish = () => onProgress({ ...report, checks: report.checks.map((check) => ({ ...check })), owners: report.owners.map((owner) => ({ ...owner })), limitations: [...report.limitations] });
   const stage = async (key, action) => {
@@ -246,7 +262,7 @@ export async function runPersonalAssistantBrowserScenarios({ admin, fixture, own
       let token;
       await stage(`${owner.label}: optional scoped preference without setup effects`, async () => {
         token = await readSession(owner.context, target); await verifySession(target, token, owner.userId);
-        const initial = (await call()).body; same(initial.preferences, { answer: "unanswered", assistant: null, revision: 0 }, "Creating and using a workspace must not require or manufacture an assistant preference.");
+        const initial = (await call()).body; same(initial.preferences, { answer: "unanswered", assistant: null, connectIntent: "unanswered", revision: 0 }, "Creating and using a workspace must not require or manufacture an assistant preference.");
         assert.equal(await stored(admin, fixture, owner), null);
         await personalAssistantRpc(target, token, "get_owner_personal_assistant", { p_client: other.clientId }, [403], request);
       });
@@ -261,14 +277,20 @@ export async function runPersonalAssistantBrowserScenarios({ admin, fixture, own
         await wizardCommand(page, target, "review", "assistant", "Back", { action: "navigate", step: "assistant" });
         assert.equal(await page.getByRole("radio", { name: "Yes", exact: true }).isChecked(), false);
         assert.equal(await page.getByRole("radio", { name: "No", exact: true }).isChecked(), false);
-        let value = await chooseWizardAssistant(owner, target, owner.label === "desktop" ? "muse" : "grok", phase); await assertStored(admin, fixture, owner, value);
+        let value = await chooseWizardAssistant(owner, target, owner.label === "desktop" ? "muse" : "grok", phase, owner.label === "desktop" ? "not_now" : "skipped", screenshot); await assertStored(admin, fixture, owner, value);
         await finishAssistantWizard(owner, target, report);
         let panel = await launcher(page); await panel.getByText("Integration unavailable", { exact: true }).waitFor(); await panel.getByText(labels[value.preferences.assistant], { exact: true }).first().waitFor();
+        const connectionChoice = panel.locator("[data-personal-assistant-connect-choice]");
+        await connectionChoice.getByRole("radio", { name: "Yes", exact: true }).check(); value = await saveUi(page, target, panel);
+        assert.equal(value.preferences.connectIntent, "yes"); assert.equal(value.connection.state, "unavailable"); assert.equal(value.connection.canChat, false); await assertStored(admin, fixture, owner, value);
+        await page.reload(); panel = await launcher(page); await assertSavedPersonalAssistant(owner.context, target, owner, value.preferences, phase);
+        assert.equal(await panel.locator("[data-personal-assistant-connect-intent]").getAttribute("data-personal-assistant-connect-intent"), "yes");
+        await panel.evaluate((node) => { node.scrollTop = 0; });
         await assertPersonalAssistantGeometry(page); await screenshot(page, target, `${owner.label}-personal-assistant-launcher`);
         // Wizard Skip deliberately preserves an existing choice. The launcher
         // still supports explicitly saving "Skipped for now" as a preference;
         // retain that separate save/reload proof from the original 14 groups.
-        await panel.getByRole("radio", { name: "Skip for now", exact: true }).check(); value = await saveUi(page, target, panel);
+        await panel.locator('input[type="radio"][value="skipped"]').check(); value = await saveUi(page, target, panel);
         assert.equal(value.preferences.answer, "skipped"); await assertStored(admin, fixture, owner, value);
         await page.reload(); panel = await launcher(page); await page.waitForFunction(() => document.querySelector("[data-personal-assistant-selected]")?.textContent?.trim() === "Skipped for now");
         await assertSavedPersonalAssistant(owner.context, target, owner, value.preferences, phase);
@@ -291,13 +313,16 @@ export async function runPersonalAssistantBrowserScenarios({ admin, fixture, own
         }
       });
       await stage(`${owner.label}: actual compare-and-swap exact replay and stale tab denial`, async () => {
-        const current = (await call()).body, settings = [{ answer: "yes", assistant: "muse" }, { answer: "yes", assistant: "grok" }];
+        const current = (await call()).body, settings = [{ answer: "yes", assistant: "muse", connectIntent: "yes" }, { answer: "yes", assistant: "grok", connectIntent: "not_now" }];
         const commands = settings.map((value) => ({ key: randomUUID(), revision: current.preferences.revision, settings: value }));
         const race = await collectFoundationHttpRace(commands.map((command) => () => call(command, { expected: [200, 409], operation: "personal assistant concurrent save" })));
         same(race.map((value) => value.status).sort(), [200, 409], "Exactly one real HTTP save must win the same revision.");
         const index = race.findIndex((value) => value.status === 200), won = race[index].body; assert.equal(won.preferences.revision, current.preferences.revision + 1); await assertStored(admin, fixture, owner, won);
         same((await call(commands[index])).body, won, "The exact latest-key retry must return its original saved snapshot.");
         await call({ ...commands[index], settings: commands[1 - index].settings }, { expected: [409], operation: "changed same key" });
+        await call({ ...commands[index], settings: { ...commands[index].settings, connectIntent: won.preferences.connectIntent === "yes" ? "not_now" : "yes" } }, { expected: [409], operation: "changed intent with same key" });
+        for (const invalid of [{ answer: "no", assistant: null, connectIntent: "yes" }, { answer: "skipped", assistant: null, connectIntent: "not_now" }, { answer: "yes", assistant: "muse", connectIntent: "connected" }])
+          await call({ key: randomUUID(), revision: won.preferences.revision, settings: invalid }, { expected: [400], operation: "invalid intent cannot authorize a connection" });
         await call({ key: randomUUID(), revision: won.preferences.revision, settings: { answer: "skipped", assistant: null } }, { expected: [403], origin: "https://foreign.invalid", operation: "foreign origin" });
         for (const extra of [{ actorId: other.userId }, { clientId: other.clientId }]) await call({ key: randomUUID(), revision: won.preferences.revision, settings: { answer: "skipped", assistant: null }, ...extra }, { expected: [400], operation: "supplied actor or client denied" });
         for (const scope of [{ ...owner, userId: other.userId }, { ...owner, clientId: other.clientId }]) {
@@ -339,7 +364,21 @@ export async function runPersonalAssistantBrowserScenarios({ admin, fixture, own
       const entry = { id: randomUUID(), userId: second.userId, clientId: first.clientId }; temporaryMemberships.push(entry);
       const added = await admin.from("memberships").insert({ id: entry.id, user_id: entry.userId, client_id: entry.clientId, partner_id: fixture.partnerId, role: "client_manager", status: "active" }); assert.equal(added.error, null);
       const empty = await personalAssistantRpc(target, token, "get_owner_personal_assistant", { p_client: first.clientId }, [200], request); assert.equal(empty.body.preferences.revision, 0);
-      const saved = await personalAssistantRpc(target, token, "save_owner_personal_assistant", { p_client: first.clientId, p_key: randomUUID(), p_revision: 0, p_settings: { answer: "no", assistant: "workstation" } }, [200], request); assert.equal(saved.body.preferences.revision, 1);
+      // A clearly synthetic pre-migration shape: this temporary secondary
+      // actor row intentionally omits intent. Reads and exact old-key replay
+      // must normalize it without inventing consent or rewriting the row.
+      const legacyKey = randomUUID(), legacySettings = { answer: "yes", assistant: "chatgpt_dot" };
+      const legacyOwner = { ...second, clientId: first.clientId };
+      const inserted = await admin.from("owner_personal_assistant_preferences").insert({ user_id: second.userId, client_id: first.clientId, partner_id: fixture.partnerId, settings: legacySettings, revision: 1, request_key: legacyKey, request_revision: 0 }); assert.equal(inserted.error, null, "The labelled legacy compatibility row must use the real private table constraints.");
+      const originalLegacy = await stored(admin, fixture, legacyOwner);
+      const legacyRead = await personalAssistantRpc(target, token, "get_owner_personal_assistant", { p_client: first.clientId }, [200], request);
+      same(legacyRead.body.preferences, { ...legacySettings, connectIntent: "unanswered", revision: 1 }, "Legacy omission must remain unanswered, never consent.");
+      const legacyCommand = { p_client: first.clientId, p_key: legacyKey, p_revision: 0, p_settings: legacySettings };
+      same((await personalAssistantRpc(target, token, "save_owner_personal_assistant", legacyCommand, [200], request)).body, legacyRead.body, "The exact legacy latest-key replay must preserve its response.");
+      await personalAssistantRpc(target, token, "save_owner_personal_assistant", { ...legacyCommand, p_settings: { ...legacySettings, connectIntent: "unanswered" } }, [409], request);
+      same(await stored(admin, fixture, legacyOwner), originalLegacy, "Legacy reads/replay and changed-envelope denial cannot rewrite the private row.");
+      report.legacyPreferenceCompatibility = true;
+      const saved = await personalAssistantRpc(target, token, "save_owner_personal_assistant", { p_client: first.clientId, p_key: randomUUID(), p_revision: 1, p_settings: { answer: "yes", assistant: "chatgpt_dot", connectIntent: "yes" } }, [200], request); assert.equal(saved.body.preferences.revision, 2);
       await assertStored(admin, fixture, { ...second, clientId: first.clientId }, { preferences: saved.body.preferences });
       await assertSavedPersonalAssistant(first.context, target, first, first.personalAssistantPreferences, phase);
       // Remove the extra membership before using the second owner's normal
@@ -348,7 +387,7 @@ export async function runPersonalAssistantBrowserScenarios({ admin, fixture, own
       await personalAssistantRpc(target, token, "get_owner_personal_assistant", { p_client: first.clientId }, [403], request);
       await assertSavedPersonalAssistant(second.context, target, second, second.personalAssistantPreferences, phase);
     });
-    await stage("preferences leave authority connections queues and model accounting unchanged", async () => { same(await effectState(admin, fixture, owners), before, "Assistant preference decisions must not change authority, connections, work, jobs, model/voice usage or budgets."); });
+    await stage("preferences leave authority connections queues and model accounting unchanged", async () => { same(await effectState(admin, fixture, owners), before, "Assistant preference and connection-intent decisions must not change authority, connections, work, jobs, model/voice usage or budgets."); report.connectIntentDoesNotGrantAccess = true; });
     report.status = "passed";
   } catch (error) { failure = error; report.status = "failed"; }
   finally {

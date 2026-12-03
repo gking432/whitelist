@@ -9,7 +9,8 @@ const migration = await readFile(new URL("../supabase/migrations/20261121212831_
 const asset = await readFile(new URL("../scripts/sql/owner-onboarding-acceptance.sql", import.meta.url), "utf8");
 const snapshot = migration.split("create function owner_onboarding.onboarding_snapshot")[1].split("end $$;")[0];
 const revisionSource = migration.split("create function public.get_business_profile_snapshot")[1].split("end $$;")[0];
-const save = migration.split("create function owner_onboarding.save_onboarding")[1].split("end $$;")[0];
+const extension = await readFile(new URL("../supabase/migrations/20261203020539_personal_assistant_connect_intent.sql", import.meta.url), "utf8");
+const save = extension.split("create or replace function owner_onboarding.save_onboarding")[1].split("end $$;")[0];
 
 test("onboarding keeps direct progress private behind four owner functions, two service-only settings functions and one private lock primitive", () => {
   assert.equal((migration.match(/create function /g) ?? []).length, 7);
@@ -71,7 +72,7 @@ test("historical exact replay precedes revision checks and returns original appl
   assert.doesNotMatch(save, /40001|40P01|serialization_failure|deadlock_detected|when others/);
 });
 test("fixed progress and description validation agree with the shared short-journey protocol", () => {
-  for (const step of ONBOARDING_STEPS) assert.ok(migration.includes(`'${step}'`));
+  for (const step of ONBOARDING_STEPS) assert.ok((migration + extension).includes(`'${step}'`));
   assert.match(migration, /check\(finished=\(step='done'\) and finished=\(finished_at is not null\)\)/);
   assert.match(save, /when 'assistant' then 'review' when 'assistant_choice' then 'review'/);
   assert.match(save, /action_value='skip' and p_command->>'step'='done'/);

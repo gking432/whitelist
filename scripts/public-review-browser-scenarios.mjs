@@ -11,7 +11,7 @@ const areas = [
   { key: "todo", label: "To-do", path: "/preview/todo" },
   { key: "calendar", label: "Calendar", path: "/preview/calendar" },
   { key: "money", label: "Money", path: "/preview/money" },
-  { key: "manager", label: "Manager", path: "/preview/manager" },
+  { key: "manager", label: "Agents", path: "/preview/manager" },
   { key: "apps", label: "Apps", path: "/preview/apps" },
 ];
 export function publicReviewTarget(appUrl, artifacts) {
@@ -64,26 +64,37 @@ async function targetGeometry(page, locator) {
   const rect = await locator.boundingBox(), unobscured = await locator.evaluate((node) => { const box = node.getBoundingClientRect(), hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return hit === node || node.contains(hit); });
   assertPublicReviewRect(rect, page.viewportSize(), unobscured);
 }
+export function assertPublicSampleContent(body) {
+  assert.ok(/Sample workspace/.test(body) && /fictional records/.test(body) && /No accounts are connected/.test(body), "Every public area must identify its fictional sample and disconnected accounts.");
+  assert.ok(!/owner-browser-[a-f0-9]{12}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/i.test(body), "A public sample must not expose private tenant, identity or fixture records.");
+  const emails = body.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi) ?? [];
+  assert.ok(emails.every(email => email.toLowerCase().endsWith("@example.invalid")), "Only the sample's reserved fictional email domain may appear publicly.");
+}
 async function assertPage(page, appUrl, area) {
   const url = new URL(page.url()); assert.ok(url.origin === appUrl && url.pathname === area.path && !url.search && !url.hash, "The anonymous entry/navigation must reach the exact public workstation area.");
   await page.locator(`[data-public-review][data-preview-area="${area.key}"]`).waitFor({ state: "visible" });
   const body = await page.locator("body").innerText();
-  assert.ok(!/owner-browser-[a-f0-9]{12}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(body), "A public preview must not expose private tenant, identity or fixture records.");
+  assertPublicSampleContent(body);
   assert.ok(!/Your next chapter|A little less busy|Less busywork\. More time|AI voice|AI scheduling|AI workflows/i.test(body), "The public entry must display the current workstation, without the former marketing or voice-promotion page.");
   assert.equal(await page.locator('input[type="email"],input[type="password"]').count(), 0, "The public workstation must not present a sign-in form.");
   assert.equal(await page.getByRole("button", { name: "Send sign-in link", exact: true }).count(), 0);
   assert.equal(await page.locator("[data-personal-assistant-launcher],[data-personal-assistant-onboarding]").count(), 0, "Private actor preferences must not mount in the public workstation.");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false, "Public desktop/phone content must not clip horizontally.");
   const scope = page.locator(`[data-preview-area="${area.key}"]`);
-  if (area.key === "today") { await scope.getByText("No updates yet.", { exact: false }).first().waitFor(); assert.equal(await scope.locator("[data-work-section]").count(), 0); }
-  else if (area.key === "messages") { assert.equal(await scope.getByRole("link", { name: "Connect a messaging app", exact: true }).getAttribute("href"), "/preview/apps"); }
-  else if (area.key === "todo") { await scope.getByRole("heading", { name: "To-do", exact: true }).waitFor(); assert.equal(await scope.locator('section[aria-label="Your work"],section[aria-label="Agent work"]').count(), 0); }
+  if (area.key === "today") {
+    await scope.getByRole("group", { name: "Items shown at once", exact: true }).getByRole("button", { name: "All", exact: true }).click();
+    await scope.getByRole("heading", { name: "Follow up with 4 warm leads", exact: true }).waitFor();
+    assert.equal(await scope.locator("[data-followup-batch]").count(), 1);
+    await scope.getByText("Sample only. Nothing is sent.", { exact: true }).waitFor();
+  }
+  else if (area.key === "messages") { await scope.getByRole("heading", { name: "Messages", exact: true }).waitFor(); await scope.getByText("Jayden Ellis", { exact: false }).first().waitFor(); }
+  else if (area.key === "todo") { await scope.getByRole("heading", { name: "To-do", exact: true }).waitFor(); await scope.getByText("Review Sam’s project brief", { exact: true }).first().waitFor(); }
   else if (area.key === "manager") { assert.equal(await scope.getByRole("textbox", { name: "Message your manager", exact: true }).isDisabled(), true); assert.equal(await scope.getByRole("button", { name: "Send message", exact: true }).isDisabled(), true); }
-  else if (area.key === "calendar") { await scope.getByRole("heading", { name: "Calendar", exact: true }).waitFor(); await scope.getByText("No upcoming appointments have been imported.", { exact: true }).waitFor(); }
-  else if (area.key === "money") { await scope.getByRole("heading", { name: "Money", exact: true }).waitFor(); await scope.getByText("No invoice or payment records are available here yet.", { exact: true }).waitFor(); }
-  else { await scope.getByRole("heading", { name: "Apps & connections", exact: true }).waitFor(); await scope.getByText("No accounts connected.", { exact: true }).waitFor(); }
-  const enabledWrites = await scope.getByRole("button", { name: /^(save|send|create|connect|approve|resume|pause|disconnect)\b/i }).all();
-  for (const button of enabledWrites) assert.equal(await button.isDisabled(), true, "Public preview write controls must be absent or disabled.");
+  else if (area.key === "calendar") { await scope.getByRole("heading", { name: "Calendar", exact: true }).waitFor(); await scope.getByRole("heading", { name: "Your week", exact: true }).waitFor(); await scope.getByText("Studio planning", { exact: true }).first().waitFor(); }
+  else if (area.key === "money") { await scope.getByRole("heading", { name: "Money", exact: true }).waitFor(); await scope.getByText("INV-1042", { exact: false }).first().waitFor(); }
+  else { await scope.getByRole("heading", { name: "Apps & connections", exact: true }).waitFor(); await scope.getByText("Every account below is an example; no real account is connected.", { exact: false }).waitFor(); }
+  // Sample decisions update browser-local fictional records. The unchanged
+  // request guard proves that none becomes a backend/provider write.
 }
 export async function runPublicReviewBrowserScenarios({ browser, appUrl, artifacts, phase = async () => {}, allowUnavailable = false }) {
   const target = publicReviewTarget(appUrl, artifacts); appUrl = target.appUrl;
@@ -114,9 +125,9 @@ export async function runPublicReviewBrowserScenarios({ browser, appUrl, artifac
       for (const [name, path] of [["root", "/"], ["client", "/client"], ["login", "/login"]]) await stage(`${label}: anonymous ${name} enters workstation`, async () => {
         await page.goto(`${appUrl}${path}`); await page.waitForURL((url) => url.origin === appUrl && url.pathname === "/preview", { timeout: 15000 }); await assertPage(page, appUrl, areas[0]); await capture(name);
       });
-      for (const area of areas) await stage(`${label}: ${area.key} local empty navigation`, async () => {
+      for (const area of areas) await stage(`${label}: ${area.key} labelled sample navigation`, async () => {
         let navigation = page.getByRole("navigation", { name: "Business navigation", exact: true });
-        if (label === "phone" && ["money", "manager", "apps"].includes(area.key)) {
+        if (label === "phone" && ["todo", "money", "manager", "apps"].includes(area.key)) {
           const more = page.locator("summary").filter({ hasText: /^\s*More\s*$/ }); await targetGeometry(page, more); await more.click();
           navigation = page.getByRole("navigation", { name: "More business navigation", exact: true });
           if (area.key === "money") await capture("more-navigation");
@@ -124,10 +135,14 @@ export async function runPublicReviewBrowserScenarios({ browser, appUrl, artifac
         const link = navigation.getByRole("link", { name: area.label, exact: true }); await targetGeometry(page, link); assert.equal(await link.getAttribute("href"), area.path); await link.click();
         await page.waitForURL((url) => url.origin === appUrl && url.pathname === area.path, { timeout: 15000 }); await assertPage(page, appUrl, area); await capture(area.key); report.views[label].areas.push(area.key);
       });
-      await stage(`${label}: local Apps disclosure and scroll`, async () => {
-        const disclosure = page.locator("summary").filter({ hasText: /^\s*What appears here\s*$/ }); await targetGeometry(page, disclosure); await disclosure.click();
-        assert.equal(await disclosure.evaluate((node) => node.parentElement.open), true); await capture("apps-expanded");
-        await disclosure.scrollIntoViewIfNeeded(); await targetGeometry(page, disclosure); await disclosure.click(); assert.equal(await disclosure.evaluate((node) => node.parentElement.open), false);
+      await stage(`${label}: local sample context and scroll`, async () => {
+        assert.ok(await page.locator('[data-preview-area="apps"] article').count() >= 4, "Example accounts must expose their sample source context.");
+        await page.goto(`${appUrl}/preview`); await assertPage(page, appUrl, areas[0]);
+        const batch = page.locator("[data-followup-batch]");
+        await batch.getByRole("button", { name: "Read", exact: true }).click();
+        assert.equal(await batch.getByRole("textbox").count(), 4, "Each grouped sample draft must remain individually reviewable.");
+        await batch.getByText("Why now:", { exact: true }).first().waitFor(); await capture("sample-followups");
+        await batch.getByRole("button", { name: "Hide", exact: true }).click();
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await targetGeometry(page, page.getByRole("navigation", { name: "Business navigation", exact: true }).getByRole("link", { name: "Today", exact: true }));
         safe(); assert.ok(!(await context.cookies()).some((cookie) => /^sb-.*-auth-token(?:\.\d+)?$/.test(cookie.name)), "The public review must not create an authenticated session.");
       });

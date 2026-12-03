@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { DailyBriefShell } from "@/components/business/daily-brief-shell";
 import { DailyBrief } from "@/components/business/daily-brief";
@@ -112,6 +113,7 @@ export function SamplePreviewApp({ area }: { area: string }) {
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p className="text-xs leading-5 text-blue-950"><span className="font-semibold">Sample workspace · Feb 24, 2027.</span> Explore the app with fictional records. No accounts are connected, and actions here do not send messages, book real appointments, or make payments.</p>
             <div className="flex items-center gap-4">
+              <Link href="/start" prefetch={false} className="inline-flex min-h-11 items-center rounded-lg px-3 text-xs font-semibold text-blue-900 underline underline-offset-4">Set up your business</Link>
               <button type="button" onClick={resetSample} disabled={!ready} className="min-h-9 text-xs font-medium text-blue-800 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50">Reset sample</button>
             </div>
           </div>
