@@ -32,11 +32,16 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
   const [confirmed, setConfirmed] = useState(false), [permissionChoice, setPermissionChoice] = useState<"keep" | "later" | null>(null);
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState(""), [notice, setNotice] = useState(""), [reloadRequired, setReloadRequired] = useState(false), [denied, setDenied] = useState(false);
   const [reloadSequence, setReloadSequence] = useState(0);
+  const [auxiliaryRead, setAuxiliaryRead] = useState<{ step: OnboardingStep; sequence: number; status: "ready" | "failed" } | null>(null);
   const lock = useRef(false), pending = useRef<OnboardingRequest | null>(null), assistantPending = useRef<PersonalAssistantSave | null>(null), reviewPending = useRef<{ key: string; revision: string } | null>(null);
   const request = useRef<AbortController | null>(null), dirtyDescription = useRef(false);
   const step = snapshot?.progress.step ?? "description";
   const hasSnapshot = snapshot !== null;
-  const blocked = busy || loading || reloadRequired || denied || !snapshot;
+  const needsAuxiliary = ["connections", "assistant", "assistant_choice", "assistant_connect", "review"].includes(step);
+  const currentAuxiliary = auxiliaryRead?.step === step && auxiliaryRead.sequence === reloadSequence ? auxiliaryRead : null;
+  const auxiliaryLoading = hasSnapshot && needsAuxiliary && !currentAuxiliary;
+  const auxiliaryFailed = needsAuxiliary && currentAuxiliary?.status === "failed";
+  const blocked = busy || loading || auxiliaryLoading || auxiliaryFailed || reloadRequired || denied || !snapshot;
   const fail = useCallback((cause: unknown) => {
     const known = cause instanceof OnboardingRequestError || cause instanceof PersonalAssistantRequestError;
     const status = known ? cause.status : 503;
@@ -60,14 +65,18 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
     const operation = step === "connections" ? loadOnboardingConnections(scopeKey, controller.signal).then(value => { if (!controller.signal.aborted) setConnections(value); })
       : step === "review" ? loadOnboardingContext(scopeKey, controller.signal).then(value => { if (!controller.signal.aborted) { setContext(value); setConfirmed(false); } })
         : loadPersonalAssistantPreference(scopeKey, controller.signal).then(value => { if (!controller.signal.aborted) { setAssistant(value); setAssistantDraft(step === "assistant_choice" ? { answer: "yes", assistant: value.preferences.assistant === "workstation" ? null : value.preferences.assistant, connectIntent: value.preferences.answer === "yes" ? value.preferences.connectIntent : "unanswered" } : assistantSettings(value.preferences)); } });
-    void operation.catch(cause => { if (!controller.signal.aborted) fail(cause); });
+    void operation.then(() => {
+      if (!controller.signal.aborted) setAuxiliaryRead({ step, sequence: reloadSequence, status: "ready" });
+    }).catch(cause => {
+      if (!controller.signal.aborted) { setAuxiliaryRead({ step, sequence: reloadSequence, status: "failed" }); fail(cause); }
+    });
     return () => controller.abort();
-    // Only the persisted step starts this read. Saving another revision never
-    // refreshes a question or replaces an answer while the owner is typing.
+    // A new step is blocked immediately until its scoped read finishes, even
+    // when the preceding question left an assistant snapshot in memory.
   }, [scopeKey, step, hasSnapshot, reloadSequence, fail]);
 
   async function operation(action: (signal: AbortSignal) => Promise<void>) {
-    if (lock.current || busy || loading || reloadRequired || denied) return;
+    if (lock.current || blocked) return;
     lock.current = true; setBusy(true); setError(""); setNotice("");
     const controller = new AbortController(); request.current = controller;
     try { await action(controller.signal); } catch (cause) { if (!controller.signal.aborted) fail(cause); }
@@ -78,6 +87,7 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
     pending.current ??= { ...command, key: crypto.randomUUID(), revision: snapshot.progress.revision };
     const saved = await saveBusinessOnboarding(scopeKey, pending.current, signal);
     if (signal.aborted) return;
+    if (saved.snapshot.progress.step !== snapshot.progress.step) setAuxiliaryRead(null);
     pending.current = null; setSnapshot(saved.snapshot);
     if (command.action === "answer") { dirtyDescription.current = false; setDescription(saved.snapshot.answers.description ?? ""); }
   }
@@ -146,7 +156,7 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
             : step === "permissions" ? "Connecting apps and finishing these questions never enables assistants or changes existing pauses."
               : "Your answers are saved. Your current permissions are unchanged.";
   return <div data-business-onboarding data-onboarding-step={step}>
-    <QuestionScreen question={denied ? "Business access changed." : questions[step]} step={positions[step]} total={TOTAL_STEPS} help={denied ? "Sign in again before continuing." : help} pending={busy || loading} nextDisabled={!!nextDisabled} nextLabel={step === "description" ? "Next" : step === "review" && known.length ? "Confirm known facts" : step === "permissions" ? "Finish setup" : step === "done" ? "Open workspace" : "Next"} onNext={step === "done" ? () => router.push("/client") : () => void next()} onBack={snapshot && back[step] && !reloadRequired ? () => void navigate(back[step]!) : undefined} onSkip={snapshot && !reloadRequired && !denied && !["permissions", "done"].includes(step) && (step !== "assistant_connect" || !!assistant) ? () => void skip() : undefined} error={error} notice={notice}>
+    <QuestionScreen question={denied ? "Business access changed." : questions[step]} step={positions[step]} total={TOTAL_STEPS} help={denied ? "Sign in again before continuing." : help} pending={busy || loading || auxiliaryLoading} nextDisabled={!!nextDisabled} nextLabel={step === "description" ? "Next" : step === "review" && known.length ? "Confirm known facts" : step === "permissions" ? "Finish setup" : step === "done" ? "Open workspace" : "Next"} onNext={step === "done" ? () => router.push("/client") : () => void next()} onBack={snapshot && back[step] && !reloadRequired && !auxiliaryFailed ? () => void navigate(back[step]!) : undefined} onSkip={snapshot && !reloadRequired && !denied && !auxiliaryFailed && !["permissions", "done"].includes(step) && (step !== "assistant_connect" || !!assistant) ? () => void skip() : undefined} error={error} notice={notice}>
       {denied ? <Link href="/login?next=%2Fclient%2Fonboarding" className={quiet} prefetch={false}>Sign in</Link> : !snapshot ? <p role="status" className="text-center text-sm text-slate-500">{loading ? "Loading your saved setup…" : "Saved setup is unavailable."}</p> : <>
         {step === "connections" && connectionNotice ? <p role="status" data-onboarding-connection-notice className="mb-5 text-center text-sm leading-7 text-slate-500">{connectionNotice}</p> : null}
         {step === "description" ? <div><label htmlFor={`${id}-description`} className="sr-only">Business description</label><textarea id={`${id}-description`} value={description} onChange={event => { dirtyDescription.current = true; setDescription(event.target.value); }} maxLength={3000} disabled={blocked} rows={5} autoComplete="off" placeholder="We help…" className="w-full resize-y rounded-2xl border border-slate-200 bg-white p-5 text-lg leading-8 text-slate-800 outline-none placeholder:text-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 disabled:opacity-50" /><p className="mt-2 text-right text-xs text-slate-400">{description.length}/3000</p></div> : null}
@@ -163,7 +173,7 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
         {step === "permissions" ? <fieldset disabled={blocked} className="space-y-3"><legend className="sr-only">Permissions choice</legend><label className={choice}><input type="radio" name={`${id}-permissions`} checked={permissionChoice === "keep"} onChange={() => setPermissionChoice("keep")} />Keep current permissions</label><label className={choice}><input type="radio" name={`${id}-permissions`} checked={permissionChoice === "later"} onChange={() => setPermissionChoice("later")} />Review permissions later</label><p className="pt-2 text-center text-xs leading-6 text-slate-500">Neither choice authorizes new actions.</p><Link href="/client/onboarding/details" className={quiet}>Review permissions in detail</Link></fieldset> : null}
         {step === "done" ? <p className="text-center text-xs leading-6 text-slate-500">You can connect apps and set up your assistant separately.</p> : null}
       </>}
-      {reloadRequired || !loading && !snapshot && !denied ? <div className="mt-5 text-center"><button type="button" disabled={busy} className={quiet} onClick={() => void reload()}>Reload saved setup</button></div> : null}
+      {reloadRequired || auxiliaryFailed || !loading && !snapshot && !denied ? <div className="mt-5 text-center"><button type="button" disabled={busy} className={quiet} onClick={() => void reload()}>Reload saved setup</button></div> : null}
     </QuestionScreen>
   </div>;
 }
