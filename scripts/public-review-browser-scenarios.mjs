@@ -139,10 +139,20 @@ export async function runPublicReviewBrowserScenarios({ browser, appUrl, artifac
         assert.ok(await page.locator('[data-preview-area="apps"] article').count() >= 4, "Example accounts must expose their sample source context.");
         await page.goto(`${appUrl}/preview`); await assertPage(page, appUrl, areas[0]);
         const batch = page.locator("[data-followup-batch]");
-        await batch.getByRole("button", { name: "Read", exact: true }).click();
-        assert.equal(await batch.getByRole("textbox").count(), 4, "Each grouped sample draft must remain individually reviewable.");
-        await batch.getByText("Why now:", { exact: true }).first().waitFor(); await capture("sample-followups");
+        const items = batch.locator("[data-followup-item]");
+        assert.equal(await items.count(), 4, "The grouped decision must retain all four source drafts.");
+        for (let index = 0; index < 4; index++) {
+          const item = items.nth(index), toggle = item.locator("button[aria-expanded]");
+          if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+          const draft = item.getByRole("textbox"); await draft.waitFor({ state: "visible" });
+          assert.ok((await draft.inputValue()).trim().length > 0, "Every individual sample draft must remain reviewable.");
+          await item.getByText("Why now:", { exact: true }).waitFor({ state: "visible" });
+        }
+        await capture("sample-followups");
         await batch.getByRole("button", { name: "Hide", exact: true }).click();
+        assert.equal(await batch.locator("[data-followup-item]").count(), 0);
+        await batch.getByRole("button", { name: "Read", exact: true }).click();
+        assert.equal(await batch.locator("[data-followup-item]").count(), 4);
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await targetGeometry(page, page.getByRole("navigation", { name: "Business navigation", exact: true }).getByRole("link", { name: "Today", exact: true }));
         safe(); assert.ok(!(await context.cookies()).some((cookie) => /^sb-.*-auth-token(?:\.\d+)?$/.test(cookie.name)), "The public review must not create an authenticated session.");
       });
