@@ -466,7 +466,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
       await step(`${owner.label}: empty Today and Apps reload`, async () => {
         await page.waitForFunction((name) => document.title.includes(name), owner.name);
         await assertOwnerWorkspaceNavigation(page, owner.name);
-        assert.equal(await page.locator("[data-work-section]").count(), 0, "An empty Today must not show filler work sections.");
+        assert.equal(await page.locator("[data-morning-action], [data-followup-batch], [data-morning-row]").count(), 0, "An empty Today must not fabricate decisions or source-backed work rows.");
         await screenshot(page, target, `${owner.label}-empty-today`);
         const workspace = await page.request.get(`${target.appUrl}/api/business/workspace`); assert.equal(workspace.status(), 200); const saved = await workspace.json(); assert.ok(Array.isArray(saved.records)); assert.equal(saved.records.length, 0, "A new owner must not receive sample business records.");
         const empty = await page.request.get(`${target.appUrl}/api/connections`); assert.equal(empty.status(), 200); const source = await empty.json(); assert.equal(source.apps.length, 0); for (const field of ["messages", "appointments", "invoices", "payments", "leads", "customers", "crmDeals"]) assert.equal((source[field] || []).length, 0);

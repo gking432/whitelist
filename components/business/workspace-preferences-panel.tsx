@@ -97,7 +97,7 @@ export function WorkspacePreferencesPanel({ snapshot, recommendation, preview = 
   return <details className="relative shrink-0 rounded-xl border border-slate-200 bg-white text-sm" aria-label="Today preferences">
     <summary className="flex min-h-11 cursor-pointer items-center px-4 font-medium text-slate-600">Customize Today</summary>
     <div className="absolute right-0 top-full z-40 mt-2 max-h-[75dvh] w-[min(26rem,calc(100vw-2rem))] space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-left shadow-lg">
-      <p className="text-xs leading-6 text-slate-500">Choose your name and section order. Pinned sections stay first; urgent decisions stay visible. Save to apply.</p>
+      <p className="text-xs leading-6 text-slate-500">Choose your name and save section preferences. Today prioritizes decisions and urgent work; saved section order and pins do not override queue priorities.</p>
       {preview ? <p className="text-xs text-slate-500">Preview only. Preferences are not saved here.</p> : !available ? <p className="text-xs text-amber-800">Preferences are temporarily unavailable. Reload to try again.</p> : !canEdit && !denied ? <p className="text-xs text-slate-500">You have view-only access to these preferences.</p> : null}
       <form onSubmit={(event) => { event.preventDefault(); void commit("save"); }} aria-busy={busy}>
         <fieldset disabled={disabled} className="space-y-4">

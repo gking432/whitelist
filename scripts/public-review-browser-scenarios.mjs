@@ -136,7 +136,18 @@ export async function runPublicReviewBrowserScenarios({ browser, appUrl, artifac
         await page.waitForURL((url) => url.origin === appUrl && url.pathname === area.path, { timeout: 15000 }); await assertPage(page, appUrl, area); await capture(area.key); report.views[label].areas.push(area.key);
       });
       await stage(`${label}: local sample context and scroll`, async () => {
-        assert.ok(await page.locator('[data-preview-area="apps"] article').count() >= 4, "Example accounts must expose their sample source context.");
+        const scope = page.locator('[data-preview-area="apps"]');
+        const sources = [
+          ["Sample intake", "Browse sample inquiries", "/preview/messages"],
+          ["Sample mail and calendar", "Browse sample messages", "/preview/messages"],
+          ["Sample billing", "Browse sample money", "/preview/money"],
+        ];
+        for (const [name, link, href] of sources) {
+          await scope.getByRole("heading", { name, exact: true }).waitFor({ state: "visible" });
+          assert.equal(await scope.getByRole("link", { name: link, exact: true }).getAttribute("href"), href);
+        }
+        for (const label of ["Example", "Example records", "Example information"])
+          assert.equal(await scope.getByText(label, { exact: true }).count(), sources.length, "Each declared source must be explicitly labelled as example data.");
         await page.goto(`${appUrl}/preview`); await assertPage(page, appUrl, areas[0]);
         const batch = page.locator("[data-followup-batch]");
         const items = batch.locator("[data-followup-item]");

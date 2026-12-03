@@ -126,14 +126,14 @@ export async function assertSavedWorkspacePreferences(page, appUrl, expected, tr
 export async function assertOwnerWorkspaceNavigation(page, businessName) {
   await page.getByRole("link").filter({ hasText: businessName }).first().waitFor({ state: "visible" });
   const navigation = page.getByRole("navigation", { name: "Business navigation", exact: true }); await navigation.waitFor({ state: "visible" });
-  for (const name of ["Today", "Messages", "To-do", "Calendar"]) await navigation.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
+  for (const name of ["Today", "Messages", "Calendar"]) await navigation.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
   if (await navigation.getByRole("link", { name: "Money", exact: true }).count()) {
-    for (const name of ["Money", "Agents", "Apps"]) await navigation.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
+    for (const name of ["To-do", "Money", "Agents", "Apps"]) await navigation.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
   } else {
     const more = page.locator("summary").filter({ hasText: /^\s*More\s*$/ });
     const wasOpen = await more.evaluate((node) => node.parentElement.open); if (!wasOpen) await more.click();
     const extra = page.getByRole("navigation", { name: "More business navigation", exact: true });
-    for (const name of ["Money", "Agents", "Apps"]) await extra.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
+    for (const name of ["To-do", "Money", "Agents", "Apps"]) await extra.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
     if (!wasOpen) await more.click();
   }
 }
@@ -260,11 +260,12 @@ export async function runOwnerWorkspaceScenarios({ admin, fixture, owners, targe
       const imported = await page.request.get(`${target.appUrl}/api/connections`);
       const source = await inspectWorkspacePreferenceResponse(imported, trace("preference source connections GET"), true);
       assert.ok(source.apps.some((app) => app.streams?.some((stream) => stream.partial === true)), "The actual imported form stream has bounded partial coverage, not fabricated complete history.");
-      const brief = page.getByRole("region", { name: "Your daily brief", exact: true });
+      const brief = page.getByRole("region", { name: "Your docket", exact: true });
       assert.doesNotMatch(await brief.innerText(), /All clear for now|Nothing needs your attention/i, "The real partial connected-data case must not render an all-clear claim.");
       await screenshot(page, target, `${owner.label}-workspace-before`);
       const area = owner.label === "desktop" ? "messages" : "appointments";
-      assert.ok(await page.locator(`[data-work-section='${area === "messages" ? "intake" : "appointments"}']`).count() > 0, "Suggestions need actual matching Today work.");
+      await page.getByRole("group", { name: "Items shown at once", exact: true }).getByRole("button", { name: "All", exact: true }).click();
+      assert.ok(await page.locator(area === "messages" ? '[data-morning-row^="connected-intake:"]' : '[data-morning-row^="appointment:"]').count() > 0, "Suggestions need actual matching source-backed Today rows.");
       const unchanged = await snapshot("unchanged order snapshot GET"); assert.deepEqual(unchanged.preferences.order, modules, "Usage evidence cannot silently shuffle Today.");
       const settings = { displayName: `${owner.label === "desktop" ? "Desktop" : "Phone"} owner`, order: owner.label === "desktop" ? ["appointments", "messages", "todo", "money"] : [...modules], pinned: [] };
       const manual = await saveUi(page, target.appUrl, settings, trace("manual preference Save POST")); await reload("after manual preference Save");
@@ -312,18 +313,24 @@ export async function runOwnerWorkspaceScenarios({ admin, fixture, owners, targe
       const settings = { displayName: `${owner.label === "desktop" ? "Desktop" : "Phone"} owner`, order: owner.label === "desktop" ? ["appointments", "messages", "todo", "money"] : [...modules], pinned: ["money"] };
       owner.workspacePreferences = await saveUi(page, target.appUrl, settings, trace("pin and reorder Save POST"));
       await reload("verify pin and reorder"); await assertSavedWorkspacePreferences(page, target.appUrl, owner.workspacePreferences, trace("pin and reorder snapshot GET"));
-      const ordinary = await page.locator("[data-work-section]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-work-section")).filter((key) => !["attention", "money-source-review"].includes(key)));
-      assert.equal(ordinary[0], "connected-invoices", "A saved Money pin moves actual money rows first after reload.");
-      assert.ok(ordinary.includes("appointments") && ordinary.includes("intake"));
-      assert.equal(ordinary.indexOf("appointments") < ordinary.indexOf("intake"), owner.label === "desktop", "The remaining actual work follows each owner's saved manual order.");
+      await page.getByRole("group", { name: "Items shown at once", exact: true }).getByRole("button", { name: "All", exact: true }).click();
+      const rows = await page.locator("[data-morning-row]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-morning-row")));
+      assert.ok(rows.some(key => key.startsWith("connected-invoice:")) && rows.some(key => key.startsWith("appointment:")) && rows.some(key => key.startsWith("connected-intake:")), "The actual priority queue must retain money, calendar and intake evidence.");
       const savedControls = await panel(page); await savedControls.getByLabel("Preferred name", { exact: true }).waitFor({ state: "visible" });
+      const savedOrder = await savedControls.locator("[data-workspace-module]").evaluateAll(nodes => nodes.map(node => node.getAttribute("data-workspace-module")));
+      assert.deepEqual(savedOrder, settings.order, "Reloaded settings must retain the owner's exact saved order; this does not claim module sections reorder the priority queue.");
+      assert.equal(await savedControls.locator('[data-workspace-module="money"]').getByRole("checkbox").isChecked(), true, "The exact saved Money pin must survive reload.");
+      await savedControls.getByText("Today prioritizes decisions and urgent work; saved section order and pins do not override queue priorities.", { exact: false }).waitFor();
       await screenshot(page, target, `${owner.label}-workspace-preferences-open`);
       const id = randomUUID(), title = `${owner.marker} synthetic owner decision`;
       const approval = await admin.from("approval_items").insert({ id, partner_id: fixture.partnerId, client_id: owner.clientId, type: "content_draft", status: "pending", title, summary: "Synthetic disposable presentation review. No customer message or action is authorized.", proposed_payload: {} }); assert.equal(approval.error, null);
       try {
         await reload("urgent decision precedence"); await page.getByText(title, { exact: true }).first().waitFor({ state: "visible" });
-        const keys = await page.locator("[data-work-section]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-work-section"))); assert.equal(keys[0], "attention", "An owner decision stays first even with Money pinned.");
-        assert.ok(keys.includes("connected-invoices")); await screenshot(page, target, `${owner.label}-workspace-urgent`); await assertSafety(admin, fixture, owner);
+        await page.getByRole("group", { name: "Items shown at once", exact: true }).getByRole("button", { name: "All", exact: true }).click();
+        const queue = page.locator('[aria-labelledby="morning-work-heading"]');
+        assert.equal(await queue.locator("article").first().getAttribute("data-morning-action"), id, "The actual owner decision card stays first even with Money pinned.");
+        assert.ok(await queue.locator('[data-morning-row^="connected-invoice:"]').count() > 0);
+        await screenshot(page, target, `${owner.label}-workspace-urgent`); await assertSafety(admin, fixture, owner);
       } finally { const removed = await admin.from("approval_items").delete().eq("id", id).eq("partner_id", fixture.partnerId).eq("client_id", owner.clientId); assert.equal(removed.error, null); }
       proof.owners.push({ label: owner.label, preferences: owner.workspacePreferences, recommendation: owner.label === "desktop" ? "messages" : "appointments" });
     });

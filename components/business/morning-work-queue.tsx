@@ -259,7 +259,7 @@ function RecordRow({ row, preview, task, saving, error, onOpenRecord, onComplete
   const destination = preview && row.href?.startsWith("/client/") ? row.href.replace("/client/", "/preview/") : row.href;
   const external = safeSourceUrl(destination);
   const actionLabel = row.kind === "report" ? "View report" : row.kind === "invoice" ? "View invoice" : "Open";
-  return <article className="border-b border-slate-100 px-5 py-5 last:border-b-0 sm:px-6">
+  return <article data-morning-row={row.key} className="border-b border-slate-100 px-5 py-5 last:border-b-0 sm:px-6">
     <div className="flex items-start gap-3">
       <span className="mt-1.5 size-2 shrink-0 rounded-full bg-slate-300" aria-hidden="true" />
       <div className="min-w-0 flex-1">

@@ -277,7 +277,20 @@ export async function runPersonalAssistantBrowserScenarios({ admin, fixture, own
         await wizardCommand(page, target, "review", "assistant", "Back", { action: "navigate", step: "assistant" });
         assert.equal(await page.getByRole("radio", { name: "Yes", exact: true }).isChecked(), false);
         assert.equal(await page.getByRole("radio", { name: "No", exact: true }).isChecked(), false);
+        await page.getByRole("radio", { name: "No", exact: true }).check();
+        await screenshot(page, target, `${owner.label}-personal-assistant-no-choice`);
+        const no = await observePersonalAssistantSave(page, target.appUrl, () => page.getByRole("button", { name: "Next", exact: true }).click());
+        same(no.preferences, { answer: "no", assistant: null, connectIntent: "unanswered", revision: 1 }, "No must save no assistant and cannot force our assistant or a connection request.");
+        await wizardStep(page, "review"); await assertStored(admin, fixture, owner, no);
+        await page.reload(); await wizardStep(page, "review");
+        await assertSavedPersonalAssistant(owner.context, target, owner, no.preferences, phase);
+        await wizardCommand(page, target, "review", "assistant", "Back", { action: "navigate", step: "assistant" });
         let value = await chooseWizardAssistant(owner, target, owner.label === "desktop" ? "muse" : "grok", phase, owner.label === "desktop" ? "not_now" : "skipped", screenshot); await assertStored(admin, fixture, owner, value);
+        if (owner.label === "desktop") {
+          await wizardCommand(page, target, "review", "assistant", "Back", { action: "navigate", step: "assistant" });
+          value = await chooseWizardAssistant(owner, target, "muse", phase, "yes"); await assertStored(admin, fixture, owner, value);
+          await screenshot(page, target, "desktop-personal-assistant-connect-request-saved");
+        }
         await finishAssistantWizard(owner, target, report);
         let panel = await launcher(page); await panel.getByText("Integration unavailable", { exact: true }).waitFor(); await panel.getByText(labels[value.preferences.assistant], { exact: true }).first().waitFor();
         const connectionChoice = panel.locator("[data-personal-assistant-connect-choice]");
