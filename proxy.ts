@@ -16,7 +16,7 @@ function entryRedirect(request: NextRequest, destination: string, refreshed?: Ne
 export async function proxy(request: NextRequest) {
   // These bounded handlers verify their own PKCE/session continuity. Never
   // refresh or persist an identity-provider response through generic proxy Auth.
-  if (request.nextUrl.pathname === "/auth/google/start" || request.nextUrl.pathname === "/auth/google/callback") return NextResponse.next();
+  if (request.nextUrl.pathname === "/auth/google/start" || request.nextUrl.pathname === "/auth/google/callback" || request.nextUrl.pathname === "/auth/setup/email") return NextResponse.next();
   // Storage hygiene uses only the configured project URL. It makes no Auth or
   // database call, and runs before any optimistic public-entry cookie hint.
   let publicHygiene: AuthCookieWrite[] = [];
