@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 
-type Case = "header_mismatch" | "header_missing" | "getter_threw" | "getter_missing" | "inherited_getter" | "invalid_url" | "internal_origin";
+type Case = "header_mismatch" | "header_missing" | "forged_request" | "internal_origin";
 function inspect(cases: Case[]) {
   const program = `
 process.env.APP_URL='https://canonical.synthetic.invalid';process.env.GOOGLE_AUTH_ENABLED='false';
@@ -14,11 +14,9 @@ const app='https://canonical.synthetic.invalid',privateText='raw-cookie-token-se
 (async()=>{const output=[];for(const scenario of ${JSON.stringify(cases)}){
  let cookieReads=0;
  const header=scenario==='header_missing'?{}:{Origin:scenario==='header_mismatch'?'https://foreign.invalid/?code='+privateText:app};
- const request=new NextRequest((scenario==='internal_origin'?'https://internal.synthetic.invalid':app)+'/auth/google/start?code='+privateText,{method:'POST',headers:{...header,Host:'untrusted.invalid','X-Forwarded-Host':app,'X-Forwarded-Proto':'https','Content-Type':'application/json',Cookie:'unrelated='+privateText},body:'{}'});
+ let request=new NextRequest((scenario==='internal_origin'?'https://internal.synthetic.invalid':app)+'/auth/google/start?code='+privateText,{method:'POST',headers:{...header,Host:'untrusted.invalid','X-Forwarded-Host':app,'X-Forwarded-Proto':'https','Content-Type':'application/json',Cookie:'unrelated='+privateText},body:'{}'});
  request.cookies.getAll=()=>{cookieReads++;throw new Error('Origin denial cannot read cookies');};
- if(scenario==='getter_threw'||scenario==='inherited_getter'){const foreign=require('next/dist/compiled/@edge-runtime/primitives/fetch');global.Request=scenario==='inherited_getter'?foreign.Request:Object.getPrototypeOf(foreign.Request.prototype).constructor;}
- if(scenario==='getter_missing')global.Request=class MissingRequest{};
- if(scenario==='invalid_url')global.Request=class InvalidRequest{get url(){return privateText;}};
+ if(scenario==='forged_request'){const headers=request.headers;request=Object.create(NextRequest.prototype);Object.defineProperties(request,{url:{value:app+'/auth/google/start?code='+privateText},nextUrl:{value:new URL(app+'/auth/google/start')},headers:{value:headers},cookies:{value:{getAll:()=>{cookieReads++;throw new Error('Forged request cannot read cookies');}}},bodyUsed:{value:false}});}
  if(scenario==='internal_origin'){Object.defineProperty(request,'url',{value:app+'/auth/google/start?code='+privateText});Object.defineProperty(request,'nextUrl',{value:new URL(app+'/auth/google/start?code='+privateText)});}
  const before=request.bodyUsed,response=await route.POST(request),after=request.bodyUsed,body=await response.json();
  const diagnostic=response.headers.get('x-google-onboarding-origin-check');
@@ -56,13 +54,13 @@ test("actual start route denies foreign/missing Origin before body, SDK, transpo
   assert.equal(validOrigin.status, 422); assert.equal(validOrigin.diagnostic, null); assert.deepEqual(validOrigin.body, { error: "invalid_request" });
 });
 
-test("categories distinguish incompatible native Request getters from immutable internal-origin mismatch without a fallback", () => {
-  const results = inspect(["getter_threw", "getter_missing", "inherited_getter", "invalid_url", "internal_origin"]);
-  for (const value of results.slice(0, 5)) {
+test("brand-checked diagnostics reject forged framework requests and immutable internal-origin mismatch without a fallback", () => {
+  const results = inspect(["forged_request", "internal_origin"]);
+  for (const value of results.slice(0, 2)) {
     assert.equal(value.status, 403); assert.deepEqual(value.body, { error: "origin_denied" });
     assert.equal(value.after, false); assert.equal(value.cookieReads, 0); assert.equal(value.responseCookies, 0); assert.equal(value.sdk, 0); assert.equal(value.network, 0);
     assert.match(value.diagnostic!, categories);
-    const native = value.scenario === "internal_origin" ? "mismatch" : value.scenario === "inherited_getter" ? "getter_missing" : value.scenario;
+    const native = value.scenario === "internal_origin" ? "mismatch" : "getter_threw";
     assert.equal(value.diagnostic, `v1;configured=valid;native=${native};request=match;next=match;header=match`);
     assert.doesNotMatch(value.diagnostic!, /synthetic|foreign|internal|raw-cookie|token|secret|code=|https|\/|\?/i);
   }

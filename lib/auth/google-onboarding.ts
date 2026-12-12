@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
-import { NextResponse, type NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getAppUrl, getSupabasePublicEnv } from "../env.ts";
@@ -69,12 +69,18 @@ function boundedTransport(transport: typeof fetch): typeof fetch {
   };
 }
 /** Next16 normalizes loopback NextURL hosts to localhost, including .url.
- * Read the underlying standard Web Request URL without consuming its body.
- * A missing/incompatible getter fails closed; Host/Forwarded are never used. */
+ * The global Request can also differ from the implementation captured by the
+ * framework. Use only NextRequest's trusted Web Request base accessor, skipping
+ * NextRequest's normalized override. Its intrinsic brand check rejects forged
+ * objects; instance-provided getters and forwarding headers are never trusted. */
 function nativeRequestOrigin(request: Request): { origin: string | null; failure: "getter_missing" | "getter_threw" | "invalid_url" | null } {
   let getter: (() => unknown) | undefined;
   try {
-    getter = Object.getOwnPropertyDescriptor(Request.prototype, "url")?.get;
+    let prototype: object | null = Object.getPrototypeOf(NextRequest.prototype);
+    while (prototype && prototype !== Object.prototype && !getter) {
+      getter = Object.getOwnPropertyDescriptor(prototype, "url")?.get;
+      prototype = Object.getPrototypeOf(prototype);
+    }
   } catch { return { origin: null, failure: "getter_threw" }; }
   if (!getter) return { origin: null, failure: "getter_missing" };
   let value: unknown;
