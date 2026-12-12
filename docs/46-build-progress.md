@@ -1,6 +1,16 @@
 # Application build progress
 
-Updated December 2, 2026 (America/Chicago). Resume from this file and [the parallel development brief](45-parallel-build-brief.md). Scope remains [the complete product roadmap](44-nightly-launch-roadmap.md).
+Updated December 12, 2026 (America/Chicago). Resume from this file and [the parallel development brief](45-parallel-build-brief.md). Scope remains [the complete product roadmap](44-nightly-launch-roadmap.md).
+
+## Active bounded package — December 12: onboarding repair
+
+Fresh owner authorization through the supervising chat opens one package from accepted33: real timezone dropdowns in public and signed-in first-owner questions, clear initial-question versus full-workspace setup phases, and repair of the actual Google-start failure. The coordinator owns source and isolated verification; the supervisor owns deployed/configuration investigation and real provider acceptance. Preserve existing drafts, explicit final submission, session/origin/PKCE/nonce/actor/SID/tenant/CAS boundaries, reviewed facts, authority and truthful connection states. No new provider catalog, hosted fixture, migration, paid resource, model, outbound action, local server/build/Docker environment or parked-stash application is authorized.
+
+Actual deployed baseline reported December12: exact33 deployment `dpl_5RA8Q1BV88J2JfhZoToYJRug8BBt` READY. A fresh cookie jar with only valid Vercel access and the real Chrome `/start` flow both reach POST `/auth/google/start` HTTP403 `{error:origin_denied}` before Google navigation. Canonical APP_URL, Google-enabled flag and client metadata were independently checked without exposing secrets; no owner business or provider grant was written. Do not blindly reset APP_URL or rotate/recreate Google credentials. A diagnostic-only source checkpoint adds fixed categorical origin comparison output on the existing denial, with authorization unchanged and no raw URL/header/cookie/query/configuration values. Its actual deployed result must identify the cause before a source fix is accepted.
+
+Bounded parallel work implements a reused native IANA timezone selector with readable labels, a browser suggestion only where no valid saved choice exists, exact alias/UTC preservation, and explicit About your business / Workspace setup progress. Normal successful Google creation already synchronizes the submitted description atomically before app connections; legacy unsynchronized recovery must retain that guarded synchronization rather than skip it in the UI. Current browser checks are being extended for native selection, saved-choice Back/refresh, explicit final creation and full setup continuity. Unit/component/CI fixtures are not live Google consent or a successful deployed start.
+
+Continuation: obtain the supervising chat's real categorical diagnostic receipt, fix only the evidenced source cause, integrate timezone/phase work, run combined checks and the actual isolated pipeline, inspect current desktop/phone screenshots, and require the supervisor's deployed Google-start/browser receipt. Record precise accepted/pending checks and blockers before the final checkpoint where possible. Commit/push named files to the existing branch, verify exact remote/CI, callback and STOP. Preserve dirty document44, `gtm/`, `output/`, `sites/` and stash `d380694ff934312e973c2e53b654253f6de573ac`; do not reopen an unrelated feature queue.
 
 ## Completed bounded package — December 2: optional personal assistant intent
 

@@ -71,18 +71,50 @@ function boundedTransport(transport: typeof fetch): typeof fetch {
 /** Next16 normalizes loopback NextURL hosts to localhost, including .url.
  * Read the underlying standard Web Request URL without consuming its body.
  * A missing/incompatible getter fails closed; Host/Forwarded are never used. */
-export function googleOnboardingRequestOrigin(request: Request): string | null {
+function nativeRequestOrigin(request: Request): { origin: string | null; failure: "getter_missing" | "getter_threw" | "invalid_url" | null } {
+  let getter: (() => unknown) | undefined;
   try {
-    const getter = Object.getOwnPropertyDescriptor(Request.prototype, "url")?.get;
-    const value: unknown = getter?.call(request);
-    return typeof value === "string" ? new URL(value).origin : null;
-  } catch { return null; }
+    getter = Object.getOwnPropertyDescriptor(Request.prototype, "url")?.get;
+  } catch { return { origin: null, failure: "getter_threw" }; }
+  if (!getter) return { origin: null, failure: "getter_missing" };
+  let value: unknown;
+  try { value = getter.call(request); } catch { return { origin: null, failure: "getter_threw" }; }
+  try { return typeof value === "string" ? { origin: new URL(value).origin, failure: null } : { origin: null, failure: "invalid_url" }; }
+  catch { return { origin: null, failure: "invalid_url" }; }
+}
+export function googleOnboardingRequestOrigin(request: Request): string | null {
+  return nativeRequestOrigin(request).origin;
 }
 function canonicalOrigin(request: NextRequest, requireOrigin: boolean) {
   try {
     const origin = new URL(getAppUrl()).origin;
     return googleOnboardingRequestOrigin(request) === origin && (!requireOrigin || request.headers.get("origin") === origin) ? origin : null;
   } catch { return null; }
+}
+
+/** Fixed categories only. This does not authorize a request or provide a URL
+ * fallback; the configured/native/header equality above remains authoritative.
+ * No request value, path, query, cookie or configuration is serialized. */
+export function googleOnboardingOriginDiagnostic(request: NextRequest, requireOrigin: boolean): string {
+  let origin: string;
+  try { origin = new URL(getAppUrl()).origin; }
+  catch { return "v1;configured=invalid;native=unavailable;request=unavailable;next=unavailable;header=unavailable"; }
+  const compare = (read: () => unknown) => {
+    try { const value = read(); return typeof value === "string" ? new URL(value).origin === origin ? "match" : "mismatch" : "unavailable"; }
+    catch { return "unavailable"; }
+  };
+  const native = nativeRequestOrigin(request);
+  let header: "not_required" | "missing" | "match" | "mismatch" | "unavailable" = "not_required";
+  if (requireOrigin) {
+    try { const value = request.headers.get("origin"); header = value === null ? "missing" : value === origin ? "match" : "mismatch"; }
+    catch { header = "unavailable"; }
+  }
+  return `v1;configured=valid;native=${native.failure ?? (native.origin === origin ? "match" : "mismatch")};request=${compare(() => request.url)};next=${compare(() => request.nextUrl.origin)};header=${header}`;
+}
+function originDenied(request: NextRequest, requireOrigin: boolean) {
+  const response = failJson("origin_denied", 403);
+  response.headers.set("X-Google-Onboarding-Origin-Check", googleOnboardingOriginDiagnostic(request, requireOrigin));
+  return response;
 }
 
 /** The SDK may save the entire provider response. Its storage here is ephemeral,
@@ -161,7 +193,7 @@ async function smallJson(request: NextRequest): Promise<unknown> {
 
 export async function handleGoogleOnboardingStart(request: NextRequest, deps: Dependencies = {}) {
   const origin = canonicalOrigin(request, true);
-  if (!origin) return failJson("origin_denied", 403);
+  if (!origin) return originDenied(request, true);
   const hygiene = originalCookieHygiene(request);
   const failed = (error: string, status: number) => hygiene(failJson(error, status));
   if (request.method !== "POST" || request.nextUrl.pathname !== "/auth/google/start" || request.nextUrl.searchParams.size) return failed("invalid_request", 422);
@@ -192,7 +224,7 @@ export async function handleGoogleOnboardingStart(request: NextRequest, deps: De
 export async function handleGoogleOnboardingCallback(request: NextRequest, deps: Dependencies = {}) {
   const origin = canonicalOrigin(request, false);
   // Never use an untrusted Host as an OAuth return destination.
-  if (!origin) return failJson("origin_denied", 403);
+  if (!origin) return originDenied(request, false);
   const hygiene = originalCookieHygiene(request);
   const finish = (outcome: Failure | "return") => {
     const destination = new URL("/start", origin);
