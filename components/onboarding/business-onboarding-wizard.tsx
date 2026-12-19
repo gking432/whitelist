@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { QuestionScreen } from "./question-screen";
 import { confirmOnboardingContext, loadBusinessOnboarding, loadOnboardingConnections, loadOnboardingContext, onboardingConnectionNotice, OnboardingRequestError, saveBusinessOnboarding, startOnboardingConnection, type WizardConnections, type WizardContext } from "./onboarding-client";
 import { OnboardingRequestSchema, type OnboardingCommand, type OnboardingRequest, type OnboardingSnapshot, type OnboardingStep } from "../../lib/business/onboarding-contract.ts";
@@ -10,6 +10,8 @@ import { loadPersonalAssistantPreference, PersonalAssistantRequestError, savePer
 import { PERSONAL_ASSISTANT_LABELS, type PersonalAssistantSave, type PersonalAssistantSettings, type PersonalAssistantSnapshot } from "../../lib/personal-assistant/preferences-contract.ts";
 import type { OwnerProvider } from "../../lib/connections/types.ts";
 import { assistantSelection, assistantSettings, PERSONAL_ASSISTANT_PRIVACY_NOTE } from "../personal-assistant/presentation";
+
+import { readScopedGuestAppIntent } from "./guest-app-intent";
 
 const quiet = "inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm text-slate-500 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-40";
 const choice = "flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-5 py-3 text-left text-base focus-within:ring-2 focus-within:ring-blue-600";
@@ -20,12 +22,21 @@ const TOTAL_STEPS = 8;
 const questions: Record<OnboardingStep, string> = { description: "What does your business do?", connections: "Would you like to connect your apps?", assistant: "Do you use a personal assistant?", assistant_choice: "Which assistant do you use?", assistant_connect: "Do you want to connect it to this app?", review: "Does this look right?", permissions: "Keep your current permissions?", done: "Your workspace is yours." };
 const emptyAssistant: PersonalAssistantSettings = { answer: "unanswered", assistant: null, connectIntent: "unanswered" };
 
+const emptyIntent = () => "";
+function subscribeAppIntent(changed: () => void) {
+  window.addEventListener("storage", changed); window.addEventListener("focus", changed);
+  return () => { window.removeEventListener("storage", changed); window.removeEventListener("focus", changed); };
+}
+
 /** Remounting on the verified server scope discards all previous private UI. */
 export function BusinessOnboardingWizard({ scopeKey, businessName, connectionNotice }: { scopeKey: string; businessName: string; connectionNotice?: string }) {
   return <WizardSession key={scopeKey} scopeKey={scopeKey} businessName={businessName} connectionNotice={onboardingConnectionNotice(connectionNotice)} />;
 }
 function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey: string; businessName: string; connectionNotice: string | null }) {
   const id = useId(), router = useRouter();
+  const appIntent = useSyncExternalStore(subscribeAppIntent, useCallback(() => {
+    try { return readScopedGuestAppIntent(window.sessionStorage, scopeKey)?.providers.join(",") ?? ""; } catch { return ""; }
+  }, [scopeKey]), emptyIntent);
   const [snapshot, setSnapshot] = useState<OnboardingSnapshot | null>(null), [description, setDescription] = useState("");
   const [connections, setConnections] = useState<WizardConnections | null>(null), [context, setContext] = useState<WizardContext | null>(null);
   const [assistant, setAssistant] = useState<PersonalAssistantSnapshot | null>(null), [assistantDraft, setAssistantDraft] = useState<PersonalAssistantSettings>(emptyAssistant);
@@ -156,11 +167,12 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
             : step === "permissions" ? "Connecting apps and finishing these questions never enables assistants or changes existing pauses."
               : "Your answers are saved. Your current permissions are unchanged.";
   return <div data-business-onboarding data-onboarding-step={step}>
-    <QuestionScreen question={denied ? "Business access changed." : questions[step]} step={positions[step]} total={TOTAL_STEPS} help={denied ? "Sign in again before continuing." : help} pending={busy || loading || auxiliaryLoading} nextDisabled={!!nextDisabled} nextLabel={step === "description" ? "Next" : step === "review" && known.length ? "Confirm known facts" : step === "permissions" ? "Finish setup" : step === "done" ? "Open workspace" : "Next"} onNext={step === "done" ? () => router.push("/client") : () => void next()} onBack={snapshot && back[step] && !reloadRequired && !auxiliaryFailed ? () => void navigate(back[step]!) : undefined} onSkip={snapshot && !reloadRequired && !denied && !auxiliaryFailed && !["permissions", "done"].includes(step) && (step !== "assistant_connect" || !!assistant) ? () => void skip() : undefined} error={error} notice={notice}>
+    <QuestionScreen phase="Workspace setup" question={denied ? "Business access changed." : questions[step]} step={positions[step]} total={TOTAL_STEPS} help={denied ? "Sign in again before continuing." : help} pending={busy || loading || auxiliaryLoading} nextDisabled={!!nextDisabled} nextLabel={step === "description" ? "Next" : step === "review" && known.length ? "Confirm known facts" : step === "permissions" ? "Finish setup" : step === "done" ? "Open workspace" : "Next"} onNext={step === "done" ? () => router.push("/client") : () => void next()} onBack={snapshot && back[step] && !reloadRequired && !auxiliaryFailed ? () => void navigate(back[step]!) : undefined} onSkip={snapshot && !reloadRequired && !denied && !auxiliaryFailed && !["permissions", "done"].includes(step) && (step !== "assistant_connect" || !!assistant) ? () => void skip() : undefined} error={error} notice={notice}>
       {denied ? <Link href="/login?next=%2Fclient%2Fonboarding" className={quiet} prefetch={false}>Sign in</Link> : !snapshot ? <p role="status" className="text-center text-sm text-slate-500">{loading ? "Loading your saved setup…" : "Saved setup is unavailable."}</p> : <>
         {step === "connections" && connectionNotice ? <p role="status" data-onboarding-connection-notice className="mb-5 text-center text-sm leading-7 text-slate-500">{connectionNotice}</p> : null}
         {step === "description" ? <div><label htmlFor={`${id}-description`} className="sr-only">Business description</label><textarea id={`${id}-description`} value={description} onChange={event => { dirtyDescription.current = true; setDescription(event.target.value); }} maxLength={3000} disabled={blocked} rows={5} autoComplete="off" placeholder="We help…" className="w-full resize-y rounded-2xl border border-slate-200 bg-white p-5 text-lg leading-8 text-slate-800 outline-none placeholder:text-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 disabled:opacity-50" /><p className="mt-2 text-right text-xs text-slate-400">{description.length}/3000</p></div> : null}
         {step === "connections" ? <div className="space-y-3">{!connections ? <p role="status" className="text-center text-sm text-slate-500">{error ? "App availability could not be loaded." : "Loading available apps…"}</p> : <>
+          {appIntent ? <p data-onboarding-app-intent={appIntent} className="text-center text-sm leading-7 text-slate-500">Your earlier choices: {connections.providers.filter(provider => appIntent.split(",").includes(provider.key)).map(provider => provider.label).join(", ")}. Choosing an app does not connect it. Its current status is shown below.</p> : null}
           {connections.apps.length ? <ul className="space-y-2" aria-label="Connected accounts">{connections.apps.slice(0, 8).map(app => <li key={app.id} className="rounded-xl border border-slate-200 px-4 py-3 text-sm"><p className="font-medium">{app.account || app.name}</p><p className="mt-1 text-xs text-slate-500">{app.status === "connected" ? app.paused ? "Connected · Updates paused" : app.readOnly ? "Connected · Read only" : "Connected" : app.status === "needs_attention" ? "Reconnect needed" : "Not connected"}</p>{app.status === "needs_attention" && ["google_workspace", "microsoft_365", "hubspot"].includes(app.provider) ? <button type="button" disabled={blocked || !connections.canWrite} className={quiet} onClick={() => void connect(app.provider as OwnerProvider, app.id)}>Reconnect this account</button> : null}</li>)}</ul> : <p className="text-center text-sm text-slate-500">No apps connected yet.</p>}
           {connections.providers.filter(provider => provider.setup === "oauth").map(provider => <button type="button" key={provider.key} disabled={blocked || !connections.canWrite || !provider.available} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-slate-200 px-5 py-3 text-left text-sm disabled:opacity-50" onClick={() => void connect(provider.key)}><span>{provider.label}</span><span className="text-xs text-slate-500">{provider.available ? "Connect" : "Setup unavailable"}</span></button>)}
           {connections.providers.some(provider => provider.setup === "oauth" && !provider.available) ? <p className="text-center text-xs leading-6 text-slate-500">Some apps need platform setup first. You can continue and connect them later.</p> : null}

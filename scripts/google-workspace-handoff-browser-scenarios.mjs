@@ -177,7 +177,7 @@ export async function runGoogleWorkspaceHandoffBrowserScenarios({ admin, fixture
         for (const variant of ["forged", "expired", "wrong actor", "wrong session"]) {
           const value = make(variant === "expired" ? { issuedAt: Date.now() - ttl - 1000 } : variant === "wrong actor" ? { actorId: owners.find(other => other !== owner).userId } : variant === "wrong session" ? { sessionId: randomUUID() } : {});
           const carrier = cookie(value); if (variant === "forged") carrier.value = "v1.Zm9yZ2Vk.Zm9yZ2Vk.Zm9yZ2Vk";
-          await set(carrier); await page.goto(`${target.appUrl}/start?google=return`); await page.waitForURL(url => url.origin === target.appUrl && url.pathname === "/client");
+          await set(carrier); await page.goto(`${target.appUrl}/start?google=return`); await page.waitForURL(url => url.origin === target.appUrl && url.pathname === "/client/apps");
           assert.equal(await page.locator("[data-google-workspace-handoff]").count(), 0, "An invalid carrier must not mount the private adoption/connection confirmation.");
           unchanged(await current(), initial, "Invalid navigation carriers must leave the exact persisted progress unchanged.");
         }

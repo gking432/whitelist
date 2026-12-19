@@ -21,6 +21,7 @@ import { runOAuthConflictHttp } from "./oauth-conflict-http.mjs";
 import { finishInitialOwnerOnboarding, onboardingApi, runOwnerOnboardingBrowserScenarios } from "./owner-onboarding-browser-scenarios.mjs";
 import { runGoogleOnboardingBrowserScenarios } from "./google-onboarding-browser-scenarios.mjs";
 import { googleHandoffFixtureCookie, runGoogleWorkspaceHandoffBrowserScenarios } from "./google-workspace-handoff-browser-scenarios.mjs";
+import { runNeutralOnboardingBrowserScenarios } from "./neutral-onboarding-browser-scenarios.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const PLAYWRIGHT_VERSION = "1.65.1";
@@ -33,6 +34,7 @@ BROWSER_COVERAGE.push("anonymous clean workstation entry and real owner setup ha
 BROWSER_COVERAGE.push("production service-role OAuth RPC wire contracts, logical409 JSON, denied browser roles, stale/replay/race isolation and zero unauthorized token/job effects");
 BROWSER_COVERAGE.push("one centered onboarding question, actual saved Back/refresh/resume, unknown facts, deliberate review, private optional assistant choice and unchanged permissions on desktop and phone");
 BROWSER_COVERAGE.push("public tab-local questions and separately labelled synthetic Google navigation handoff using genuine email sessions, current actor/session binding and existing workspace actions; no Google consent proof");
+BROWSER_COVERAGE.push("public app selection and skip before Auth, actual neutral email verification and explicit workspace creation, scoped app intent, saved assistant/review/permissions on desktop and phone");
 export function browserOptions(args) {
   if (args.length > 1 || args.some((arg) => !["--plan", "--preflight"].includes(arg))) throw new Error("Use no arguments, --plan, or --preflight.");
   return { plan: args[0] === "--plan", preflight: args[0] === "--preflight" };
@@ -63,7 +65,8 @@ export function redactBrowserFailure(value, secrets = []) {
   return safe.replace(/https?:\/\/[^\s"'<>]*\/auth\/v1\/verify[^\s"'<>]*/gi, "[redacted verification link]")
     .replace(/((?:access_token|refresh_token|token_hash|code_verifier|token|code)=)[^\s&#"'<>]+/gi, "$1[redacted]");
 }
-export function verificationLinkFromMessage(message, target) {
+export function verificationLinkFromMessage(message, target, expectedNext = "/start") {
+  if (!["/start", "/client/onboarding"].includes(expectedNext)) return null;
   const html = typeof message?.HTML === "string" ? message.HTML : "", plain = typeof message?.Text === "string" ? message.Text : "";
   const candidates = [...html.matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((item) => item[1]);
   candidates.push(...plain.match(/https?:\/\/[^\s<>"']+/g) || []);
@@ -72,7 +75,7 @@ export function verificationLinkFromMessage(message, target) {
       const url = new URL(raw.replaceAll("&amp;", "&"));
       if (url.origin !== target.supabaseUrl || url.pathname !== "/auth/v1/verify" || !["signup", "magiclink"].includes(url.searchParams.get("type")) || !url.searchParams.get("token")) continue;
       const destination = new URL(url.searchParams.get("redirect_to"));
-      if (destination.origin === target.appUrl && destination.pathname === "/auth/confirm" && destination.searchParams.get("next") === "/start") return url.href;
+      if (destination.origin === target.appUrl && !destination.username && !destination.password && !destination.hash && destination.pathname === "/auth/confirm" && [...destination.searchParams.keys()].length === 1 && destination.searchParams.getAll("next").length === 1 && destination.searchParams.get("next") === expectedNext) return url.href;
     } catch { /* Never navigate to an unbound email URL. */ }
   }
   return null;
@@ -128,14 +131,14 @@ async function mailboxMessages(target, email, request = fetch) {
   if (!response.ok) throw new Error("The actual email mailbox could not be read.");
   return mailpitMailboxEntries(await response.json(), email);
 }
-async function mailboxLink(target, email, priorIds) {
+async function mailboxLink(target, email, priorIds, expectedNext = "/start") {
   for (let attempt = 0; attempt < 60; attempt++) {
     for (const entry of freshMailboxEntries(await mailboxMessages(target, email), priorIds)) {
         const detail = await fetch(`${target.inbucketUrl}/api/v1/message/${encodeURIComponent(entry.id)}`, { redirect: "error", signal: AbortSignal.timeout(5000) });
         if (!detail.ok) continue;
         const message = await detail.json();
         if (message?.ID !== entry.id || !hasMailboxRecipient(message, email)) throw new Error("The Mailpit message identity or exact recipient did not match the fresh login request.");
-        const link = verificationLinkFromMessage(message, target);
+        const link = verificationLinkFromMessage(message, target, expectedNext);
         if (link) return link;
     }
     await delay(500);
@@ -366,11 +369,13 @@ export async function main(args = process.argv.slice(2), env = process.env) {
   if (installed.name !== "playwright" || installed.version !== PLAYWRIGHT_VERSION) throw new Error(`Use audited Playwright ${PLAYWRIGHT_VERSION} in the explicit CI-only module path.`);
   await mkdir(target.artifacts, { recursive: true });
   const fixture = browserFixtureIdentity(randomBytes(6).toString("hex")), checks = [], contexts = [], diagnostics = [], initialGoogleHandoffRecovery = [], firstOwnerExplicitSubmit = [];
-  let app, browser, failure, remainingFixtures = null, workspacePersonalization = null, foundationHttp = null, personalAssistant = null, publicReview = null, oauthConflictHttp = null, ownerOnboarding = null, googleGuestOnboarding = null, googleWorkspaceHandoff = null;
+  const cleanupOwners = [...fixture.owners];
+  const registerOwner = owner => { assert.ok(owner && /^neutral-(?:desktop|phone)$/.test(owner.label) && owner.email === `${fixture.prefix}-${owner.label}@example.test` && !cleanupOwners.some(prior => prior.email === owner.email), "Only this run's distinct neutral identities may be registered for cleanup."); cleanupOwners.push(owner); };
+  let app, browser, failure, remainingFixtures = null, workspacePersonalization = null, foundationHttp = null, personalAssistant = null, publicReview = null, oauthConflictHttp = null, ownerOnboarding = null, googleGuestOnboarding = null, googleWorkspaceHandoff = null, neutralOnboarding = null;
   let activeStep = null, currentPhase = "preparing browser acceptance", failurePhase = null, cleanupStatus = "not_started", checkpointTail = Promise.resolve();
   const cleanupErrors = [];
   const report = (status) => ({ kind: "owner_browser_acceptance", status, updatedAt: new Date().toISOString(), playwrightVersion: PLAYWRIGHT_VERSION,
-    checks: [...checks], activeStep, phase: currentPhase, failurePhase, cleanupStatus, cleanupErrors: [...cleanupErrors], remainingFixtures, diagnostics: [...diagnostics], workspacePersonalization, foundationHttp, personalAssistant, publicReview, oauthConflictHttp, ownerOnboarding, googleGuestOnboarding, googleWorkspaceHandoff, initialGoogleHandoffRecovery: [...initialGoogleHandoffRecovery], firstOwnerExplicitSubmit: [...firstOwnerExplicitSubmit],
+    checks: [...checks], activeStep, phase: currentPhase, failurePhase, cleanupStatus, cleanupErrors: [...cleanupErrors], remainingFixtures, diagnostics: [...diagnostics], workspacePersonalization, foundationHttp, personalAssistant, publicReview, oauthConflictHttp, ownerOnboarding, googleGuestOnboarding, googleWorkspaceHandoff, neutralOnboarding, initialGoogleHandoffRecovery: [...initialGoogleHandoffRecovery], firstOwnerExplicitSubmit: [...firstOwnerExplicitSubmit],
     limitations: ["Synthetic queued provider transport only; no live OAuth, customer import or provider/model call.", "Workspace recommendation dates are explicitly synthetic disposable fixtures; genuine navigation activity is tested separately.", "Session proof reads only the project's cookies set by the normal email login, then verifies the exact token against the live current-session RPC; no Auth-cookie injection, session creation or token refresh is used.", "The separately labelled handoff fixture injects only a short-lived encrypted navigation cookie bound to that genuine actor/session. It is not Google identity, token exchange or consent proof."],
     ...(failure ? { error: redactBrowserFailure(failure.message, [target.anonKey, target.serviceKey]), serverLog: redactBrowserFailure(app?.logs() || "", [target.anonKey, target.serviceKey]) } : {}) });
   const checkpoint = async (status = "in_progress") => {
@@ -424,13 +429,19 @@ export async function main(args = process.argv.slice(2), env = process.env) {
         await page.getByRole("button", { name: "Next", exact: true }).click();
         await phase(`${owner.label}: timezone review must precede explicit creation`);
         await page.getByRole("heading", { name: "What timezone does your business use?", exact: true }).waitFor({ state: "visible" });
-        assert.equal(await page.getByLabel("Timezone", { exact: true }).isEditable(), true, "Advancing to a suggested timezone must not submit the form or make it pending.");
+        const timezone = page.getByRole("combobox", { name: "Timezone", exact: true });
+        assert.equal(await timezone.evaluate(node => node.tagName), "SELECT", "First-owner timezone must use the same real native dropdown as public setup.");
+        assert.equal(await timezone.isEnabled(), true, "Advancing to a suggested timezone must not submit the form or make it pending.");
+        assert.equal(await timezone.inputValue(), "America/Chicago", "A fresh signed-in draft suggests the real browser timezone.");
         const verifiedActor = observedOwnerSessionIdentity(sessionTokens.get(owner.label)); assert.ok(verifiedActor);
         const noBusiness = await admin.from("client_businesses").select("id", { count: "exact", head: true }).eq("partner_id", fixture.partnerId).eq("name", owner.name);
         const noReceipt = await admin.from("first_owner_workspaces").select("id", { count: "exact", head: true }).eq("user_id", verifiedActor.userId);
         assert.equal(noBusiness.error, null); assert.equal(noBusiness.count, 0, "No business may be provisioned before the final explicit click.");
         assert.equal(noReceipt.error, null); assert.equal(noReceipt.count, 0, "No first-owner creation receipt may exist before the final explicit click.");
-        await page.getByLabel("Timezone", { exact: true }).fill("America/Chicago");
+        await timezone.selectOption("America/Los_Angeles"); await page.getByRole("button", { name: "Back", exact: true }).click();
+        await page.getByRole("button", { name: "Next", exact: true }).click(); await page.reload();
+        assert.equal(await page.getByRole("combobox", { name: "Timezone", exact: true }).inputValue(), "America/Los_Angeles", "The signed-in draft must retain the owner's chosen timezone over the device suggestion.");
+        await page.getByRole("combobox", { name: "Timezone", exact: true }).selectOption("America/Chicago");
         await screenshot(page, target, `${owner.label}-filled-create-form`);
         await page.getByRole("button", { name: "Create my business", exact: true }).click(); await page.waitForURL((url) => url.pathname === "/client/onboarding");
         created = await readCreatedOwner(admin, fixture, owner);
@@ -471,7 +482,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
         await checkpoint();
         await page.goto(`${target.appUrl}/client/apps`);
         await page.getByRole("heading", { name: "Apps & connections", exact: true }).waitFor();
-        created = await readCreatedOwner(admin, fixture, owner); assert.ok(observedOwnerSessionIdentity(sessionTokens.get(owner.label))?.userId === created.userId, "The browser-created workspace must belong to the observed real session actor."); await page.goto(`${target.appUrl}/start`); await page.waitForURL((url) => url.pathname === "/client"); assert.equal((await readCreatedOwner(admin, fixture, owner)).clientId, created.clientId);
+        created = await readCreatedOwner(admin, fixture, owner); assert.ok(observedOwnerSessionIdentity(sessionTokens.get(owner.label))?.userId === created.userId, "The browser-created workspace must belong to the observed real session actor."); await page.goto(`${target.appUrl}/start`); await page.waitForURL((url) => url.pathname === "/client/apps"); await page.goto(`${target.appUrl}/client`); assert.equal((await readCreatedOwner(admin, fixture, owner)).clientId, created.clientId);
       });
       await step(`${owner.label}: empty Today and Apps reload`, async () => {
         await page.waitForFunction((name) => document.title.includes(name), owner.name);
@@ -487,6 +498,8 @@ export async function main(args = process.argv.slice(2), env = process.env) {
     ownerOnboarding = await runOwnerOnboardingBrowserScenarios({ admin, fixture, owners, target, screenshot, phase,
       onProgress: async (progress) => { ownerOnboarding = progress; await checkpoint(); }, env });
     for (const owner of owners) await step(`${owner.label}: actual queued source import`, async () => { owner.sources = await sourceImport(env, target, fixture, owner); });
+    neutralOnboarding = await runNeutralOnboardingBrowserScenarios({ browser, admin, fixture, target, mailboxMessages, mailboxLink, readSession: readOwnerBrowserSession, verifySession: verifyObservedOwnerSession, screenshot, registerOwner, phase,
+      onProgress: async progress => { neutralOnboarding = progress; await checkpoint(); }, env });
     for (const owner of owners) {
       const other = owners.find((candidate) => candidate.userId !== owner.userId);
       await step(`${owner.label}: imported source views and isolation`, async () => {
@@ -530,7 +543,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
     });
     await step("phone: real re-login preserves original workspace", async () => {
       const owner = owners[1];
-      await loginUi(owner.page, target, owner.email); await owner.page.waitForURL((url) => url.origin === target.appUrl && url.pathname === "/client");
+      await loginUi(owner.page, target, owner.email); await owner.page.waitForURL((url) => url.origin === target.appUrl && url.pathname === "/client/apps"); await owner.page.goto(`${target.appUrl}/client`);
       await phase("phone: read session cookie from this normal re-login"); const token = await readOwnerBrowserSession(owner.context, target);
       await phase("phone: verify distinct live re-login session actor"); await verifyObservedOwnerSession(target, token, owner.userId, signedOutToken); sessionTokens.set("phone", token);
       assert.equal(await owner.page.getByRole("button", { name: "Create my business", exact: true }).count(), 0);
@@ -544,7 +557,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
       const prior = owners[1], current = owners[0], page = prior.page;
       await signOutUi(page, target);
       const previousToken = sessionTokens.get("phone");
-      await loginUi(page, target, current.email); await page.waitForURL((url) => url.origin === target.appUrl && url.pathname === "/client");
+      await loginUi(page, target, current.email); await page.waitForURL((url) => url.origin === target.appUrl && url.pathname === "/client/apps"); await page.goto(`${target.appUrl}/client`);
       await phase("phone: read session cookie after the normal account switch"); const token = await readOwnerBrowserSession(prior.context, target);
       await phase("phone: verify current switched-account live session"); await verifyObservedOwnerSession(target, token, current.userId, previousToken); sessionTokens.set("phone", token);
       await page.waitForFunction((name) => document.title.includes(name), current.name);
@@ -597,9 +610,9 @@ export async function main(args = process.argv.slice(2), env = process.env) {
     for (let index = 0; index < contexts.length; index++) await clean(`close browser context ${index + 1}`, () => contexts[index].close(), 5000);
     if (browser) await clean("close owned browser", () => browser.close(), 8000);
     if (app) await clean("stop owned app", async () => { app.child.kill("SIGTERM"); await new Promise((done) => { if (app.child.exitCode !== null) done(); else { app.child.once("exit", done); setTimeout(() => { app.child.kill("SIGKILL"); done(); }, 5000).unref(); } }); }, 6000);
-    const cleaned = await clean("verify synthetic database fixture cleanup", () => cleanupBrowserFixtures(admin, fixture), 30000);
+    const cleaned = await clean("verify synthetic database fixture cleanup", () => cleanupBrowserFixtures(admin, { ...fixture, owners: cleanupOwners }), 30000);
     if (cleaned === 0) remainingFixtures = 0; // Only the actual scoped empty-target check proves cleanup.
-    for (const owner of fixture.owners) await clean(`clean synthetic ${owner.label} mailbox`, () => cleanupMailbox(target, owner.email), 12000);
+    for (const owner of cleanupOwners) await clean(`clean synthetic ${owner.label} mailbox`, () => cleanupMailbox(target, owner.email), 12000);
     cleanupStatus = cleanupErrors.length ? "incomplete" : "complete"; currentPhase = "acceptance finished";
     await cleanupCheckpoint(failure ? "failed" : "passed");
   }

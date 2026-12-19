@@ -33,6 +33,16 @@ test("only the real GoTrue verification link bound to this app and first-owner p
   for (const bad of [link.replace("127.0.0.1:54321", "evil.test"), link.replace("type=magiclink", "type=recovery"), link.replace(encodeURIComponent(destination), encodeURIComponent("https://evil.test/auth/confirm?next=%2Fstart")), link.replace("token=synthetic-once", "missing=token")])
     assert.equal(verificationLinkFromMessage({ Text: bad }, target), null);
   assert.equal(verificationLinkFromMessage({ Text: "No actual sign-in link" }, target), null);
+  const neutralDestination = `${target.appUrl}/auth/confirm?next=%2Fclient%2Fonboarding`;
+  const neutralLink = link.replace(encodeURIComponent(destination), encodeURIComponent(neutralDestination));
+  assert.equal(verificationLinkFromMessage({ Text: neutralLink }, target), null, "Legacy login cannot consume a neutral onboarding email.");
+  assert.equal(verificationLinkFromMessage({ Text: neutralLink }, target, "/client/onboarding"), neutralLink);
+  assert.equal(verificationLinkFromMessage({ Text: link }, target, "/client/onboarding"), null, "The explicit neutral callback must match.");
+  for (const suffix of ["&next=%2Fstart", "&extra=1", "#unbound"]) {
+    const malformed = neutralLink.replace(encodeURIComponent(neutralDestination), encodeURIComponent(neutralDestination + suffix));
+    assert.equal(verificationLinkFromMessage({ Text: malformed }, target, "/client/onboarding"), null);
+  }
+  assert.equal(verificationLinkFromMessage({ Text: neutralLink }, target, "/client" as never), null);
 });
 test("diagnostics remove verification links, session tokens and explicit credentials", () => {
   const message = "service=secret-value http://127.0.0.1:54321/auth/v1/verify?token=one-use&type=magiclink access_token=token-one refresh_token=token-two code=code-three";

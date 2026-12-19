@@ -7,6 +7,7 @@ export type QuestionScreenProps = {
   children: ReactNode;
   step: number;
   total: number;
+  phase?: string;
   onBack?: () => void;
   onNext?: () => void;
   onSkip?: () => void;
@@ -22,12 +23,12 @@ export type QuestionScreenProps = {
 const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2";
 
 /** Presentation only. The caller owns the form, saved answers and progression. */
-export function QuestionScreen({ question, children, step, total, onBack, onNext, onSkip, nextLabel = "Next", pending = false, nextDisabled = false, nextType = "button", error, notice, help }: QuestionScreenProps) {
+export function QuestionScreen({ question, children, step, total, phase, onBack, onNext, onSkip, nextLabel = "Next", pending = false, nextDisabled = false, nextType = "button", error, notice, help }: QuestionScreenProps) {
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => { title.current?.focus(); }, [question]);
   return <section data-question-screen aria-labelledby={titleId} aria-busy={pending} className="flex min-h-dvh w-full flex-col bg-white px-6 py-8 text-slate-900 sm:px-10 sm:py-12">
-    <p className="text-center text-xs text-slate-400" aria-label="Setup progress">Step {step} of {total}</p>
+    <p className="text-center text-xs text-slate-400" aria-label="Setup progress">{phase ? `${phase} · ` : ""}Step {step} of {total}</p>
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center py-12 sm:py-16">
       <h1 ref={title} id={titleId} tabIndex={-1} className="text-center text-3xl font-bold leading-tight tracking-[-0.035em] outline-none sm:text-5xl">{question}</h1>
       {help ? <div className="mx-auto mt-5 max-w-xl text-center text-sm leading-7 text-slate-500">{help}</div> : null}

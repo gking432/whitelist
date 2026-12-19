@@ -1,4 +1,5 @@
 import { FirstOwnerValidationError, firstOwnerUuid, parseFirstOwnerRequest, type FirstOwnerBusiness } from "../../lib/auth/first-owner-rules.ts";
+import { isValidTimezone } from "../../lib/time/timezones.ts";
 
 export const FIRST_OWNER_FIELDS = ["name", "description", "timezone"] as const;
 export const FIRST_OWNER_DRAFT_TTL_MS = 2 * 60 * 60 * 1000;
@@ -13,7 +14,7 @@ export function firstOwnerDraftKey(scopeKey: string): string | null {
 }
 export function newFirstOwnerDraft(scopeKey: string, requestKey: string, now = Date.now(), detectedTimezone = ""): FirstOwnerDraft {
   // The device timezone is a suggestion the owner sees and can change before creating the business.
-  const timezone = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+$/.test(detectedTimezone) ? detectedTimezone.slice(0, 100) : "";
+  const timezone = isValidTimezone(detectedTimezone) ? detectedTimezone : "";
   return { version: 1, scopeKey, requestKey, step: 0, values: { name: "", description: "", timezone }, expiresAt: now + FIRST_OWNER_DRAFT_TTL_MS };
 }
 /** Partial answers are local drafts, never supplied business facts. */

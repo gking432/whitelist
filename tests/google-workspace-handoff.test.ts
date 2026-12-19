@@ -14,7 +14,7 @@ type Scenario = {
   form?: Record<string, string | null>; provisionFault?: "error" | "throw" | "malformed"; sourceFault?: "error" | "throw" | "malformed" | "advanced";
   saveFault?: "error" | "PT409" | "throw" | "malformed" | "wrong_key" | "wrong_revision" | "snapshot_before_receipt" | "replay_newer";
 };
-type Outcome = { state: { status: string; message?: string; destination?: string; clearGuest?: boolean }; calls: { client: number; auth: number; handoff: number; sessionVerification: number; portal: number; network: number; rpcs: { name: string; input?: Record<string, unknown> }[]; cookieDeletes: string[] }; recovery?: { firstState: Outcome["state"]; firstCookieDeletes: string[]; receiptKeys: string[]; changedKeyConflicts: number; description: string; knowledgeDescription: string; descriptionWrites: number; progressRevision: number } };
+type Outcome = { state: { status: string; message?: string; destination?: string; clearGuest?: boolean; scopeKey?: string }; calls: { client: number; auth: number; handoff: number; sessionVerification: number; portal: number; network: number; rpcs: { name: string; input?: Record<string, unknown> }[]; cookieDeletes: string[] }; recovery?: { firstState: Outcome["state"]; firstCookieDeletes: string[]; receiptKeys: string[]; changedKeyConflicts: number; description: string; knowledgeDescription: string; descriptionWrites: number; progressRevision: number } };
 function submit(scenario: Scenario = {}): Outcome {
   const source = `const Module=require('node:module'),original=Module._load,scenario=${JSON.stringify(scenario)},ids=${JSON.stringify(ids)};
  const calls={client:0,auth:0,handoff:0,sessionVerification:0,portal:0,network:0,rpcs:[],cookieDeletes:[]},description='Owner supplied project planning and customer coordination.',sessionId='88888888-8888-4888-8888-888888888888',otherSessionId='77777777-7777-4777-8777-777777777777';
@@ -48,6 +48,7 @@ function submit(scenario: Scenario = {}): Outcome {
  if(scenario.handoffMismatch)handoff[scenario.handoffMismatch]=ids.other;
  const mocks={
   'next/headers':{headers:async()=>new Headers(scenario.origin===null?{}:{origin:scenario.origin||'https://workstation.synthetic.invalid'}),cookies:async()=>({get:name=>scenario.missingHandoff?undefined:{name,value:'synthetic-validated-handoff-carrier'},delete:name=>calls.cookieDeletes.push(name)})},
+  '@/lib/auth/email-onboarding':{EMAIL_ONBOARDING_ATTEMPT_COOKIE:'synthetic_email_handoff',resolveEmailOnboardingHandoff:async()=>{throw new Error('Google path must not resolve email proof')}},
   '@/lib/env':{getAppUrl:()=> 'https://workstation.synthetic.invalid'},'@/lib/supabase/server':{createSupabaseServerClient:async()=>{calls.client++;return scenario.missingClient?null:client}},
   '@/lib/auth/google-onboarding':{GOOGLE_ONBOARDING_HANDOFF_COOKIE:'synthetic_handoff',readGoogleOnboardingSessionId:async(current,actor)=>{calls.sessionVerification++;if(current!==client||actor!==ids.actor)throw new Error('Wrong verified session request');return scenario.sessionError||scenario.sessionMismatch||scenario.unverifiedSession?null:scenario.sameActorRelogin?otherSessionId:sessionId},readGoogleOnboardingHandoff:(carrier,actor,sid)=>{calls.handoff++;return carrier&&!scenario.invalidHandoff&&actor===handoff.actorId&&sid===handoff.sessionId?handoff:null}},
   '@/lib/clients/portal':{loadClientPortal:async()=>{calls.portal++;return{kind:scenario.portalKind||'ok',user:{id:scenario.portalOtherActor?ids.other:ids.actor},client:{id:ids.client,name:'Existing owner business'},access:{role:scenario.portalRole||'client_owner',isImpersonating:!!scenario.impersonating,impersonationMode:'sandbox_full',visibleClientSections:['settings','marketing','tasks','contacts','automations','action-center'],canEditClientData:!scenario.viewOnly,canOperateCustomerActions:true,canResolveApprovals:true}}}},
@@ -63,7 +64,7 @@ function submit(scenario: Scenario = {}): Outcome {
 }
 function mutations(outcome: Outcome) { return outcome.calls.rpcs.filter(call => ["provision_first_owner", "save_owner_onboarding"].includes(call.name)); }
 function failed(outcome: Outcome) {
-  assert.equal(outcome.state.status, "error"); assert.ok(outcome.state.message); assert.equal(outcome.state.destination, undefined); assert.equal(outcome.state.clearGuest, undefined);
+  assert.equal(outcome.state.status, "error"); assert.ok(outcome.state.message); assert.equal(outcome.state.destination, undefined); assert.equal(outcome.state.clearGuest, undefined); assert.equal(outcome.state.scopeKey, undefined);
   assert.deepEqual(outcome.calls.cookieDeletes, []); assert.equal(outcome.calls.network, 0); assert.doesNotMatch(outcome.state.message!, /PRIVATE_DETAIL_SHOULD_NOT_ESCAPE/);
 }
 test("foreign/missing origin and unknown mode cannot reach an Auth client, handoff or mutation", () => {
@@ -93,20 +94,20 @@ test("handoff session binding denies wrong SID and same-actor re-login before en
 test("create mode resumes an already existing destination without parsing or applying the guest answers", () => {
   for (const destination of ["/client", "/partner", "/control"] as const) {
     const value = submit({ entry: { state: "existing", destination }, form: { name: "", description: "", timezone: "Not/AZone" } });
-    assert.deepEqual(value.state, { status: "complete", destination: destination === "/client" ? "/client/onboarding" : destination, clearGuest: false });
-    assert.deepEqual(mutations(value), []); assert.equal(value.calls.portal, 0); assert.deepEqual(value.calls.cookieDeletes, ["synthetic_handoff"]); assert.equal(value.calls.network, 0);
+    assert.deepEqual(value.state, { status: "complete", destination: destination === "/client" ? "/client/onboarding" : destination, clearGuest: false, ...(destination === "/client" ? { scopeKey: `${ids.actor}:${ids.client}` } : {}) });
+    assert.deepEqual(mutations(value), []); assert.equal(value.calls.portal, destination === "/client" ? 1 : 0); assert.deepEqual(value.calls.cookieDeletes, ["synthetic_handoff"]); assert.equal(value.calls.network, 0);
   }
 });
 test("an operator who also owns a client follows the server's client entry decision without a control detour or new provisioning", () => {
   // The real SQL entry function owns membership priority. This action test
   // injects its dual-role /client decision and proves no UI-side role override.
   const value = submit({ platformOwner: true, entry: { state: "existing", destination: "/client" }, form: { description: "Do not overwrite this existing business." } });
-  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false });
-  assert.deepEqual(mutations(value), []); assert.equal(value.calls.portal, 0); assert.equal(value.state.destination === "/control", false);
+  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false, scopeKey: `${ids.actor}:${ids.client}` });
+  assert.deepEqual(mutations(value), []); assert.equal(value.calls.portal, 1); assert.equal(value.state.destination === "/control", false);
   assert.deepEqual(value.calls.rpcs.map(call => call.name), ["current_session_actor", "get_first_owner_entry"]);
 });
 test("eligible creation preserves the verified guest request key and uses only the existing atomic description/progress command", () => {
-  const value = submit(); assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: true });
+  const value = submit(); assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: true, scopeKey: `${ids.actor}:${ids.client}` });
   assert.deepEqual(value.calls.rpcs.map(call => call.name), ["current_session_actor", "get_first_owner_entry", "provision_first_owner", "get_owner_onboarding", "save_owner_onboarding"]);
   assert.deepEqual(mutations(value).map(call => call.input), [
     { p_key: ids.request, p_business: { name: "Owner business", description: "Owner supplied project planning and customer coordination.", timezone: "America/Chicago" } },
@@ -126,7 +127,7 @@ test("provision/source/sync uncertainty retains the handoff and never retries or
 });
 test("a created workspace whose saved setup has already advanced resumes it without another description write", () => {
   const value = submit({ sourceFault: "advanced" });
-  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: true });
+  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: true, scopeKey: `${ids.actor}:${ids.client}` });
   assert.equal(mutations(value).length, 1); assert.equal(mutations(value)[0].name, "provision_first_owner"); assert.equal(value.calls.rpcs.some(call => call.name === "save_owner_onboarding"), false);
 });
 test("connect mode rejects ineligible destinations, role/actor/tenant changes, impersonation and malformed revisions before mutations", () => {
@@ -138,7 +139,7 @@ test("connect mode rejects ineligible destinations, role/actor/tenant changes, i
 });
 test("existing connect mode uses only the current scoped progress CAS and never overwrites business facts or provisions", () => {
   const value = submit({ mode: "connect", form: { name: "DO NOT APPLY", description: "Untrusted guest replacement must be ignored.", timezone: "Not/AZone" } });
-  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false });
+  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false, scopeKey: `${ids.actor}:${ids.client}` });
   assert.deepEqual(mutations(value), [{ name: "save_owner_onboarding", input: { p_client: ids.client, p_key: ids.request, p_revision: 5, p_command: { action: "navigate", step: "connections" } } }]);
   assert.deepEqual(value.calls.cookieDeletes, ["synthetic_handoff"]); assert.equal(value.calls.network, 0);
 });
@@ -157,7 +158,7 @@ test("lost create-answer reply resumes as an existing owner with a distinct navi
   // the create-answer key for navigation returns PT409, as the real SQL does.
   const value = submit({ recoverLostCreateReply: true }), recovery = value.recovery!;
   assert.equal(recovery.firstState.status, "error"); assert.match(recovery.firstState.message!, /could not be confirmed/); assert.equal(recovery.firstState.clearGuest, undefined); assert.deepEqual(recovery.firstCookieDeletes, []);
-  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false });
+  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false, scopeKey: `${ids.actor}:${ids.client}` });
   assert.deepEqual(recovery.receiptKeys, [ids.attempt, ids.request]); assert.equal(recovery.changedKeyConflicts, 0);
   assert.equal(value.calls.rpcs.filter(call => call.name === "provision_first_owner").length, 1);
   assert.deepEqual(value.calls.rpcs.filter(call => call.name === "save_owner_onboarding").map(call => ({ key: call.input!.p_key, revision: call.input!.p_revision, command: call.input!.p_command })), [
@@ -168,24 +169,24 @@ test("lost create-answer reply resumes as an existing owner with a distinct navi
   assert.deepEqual(value.calls.cookieDeletes, ["synthetic_handoff"]); assert.equal(value.calls.network, 0);
 });
 
-test("creation committed before initial source or answer persistence resumes the saved description without skipping synchronization", () => {
+test("creation interrupted before initial synchronization recovers authoritative facts directly into connections", () => {
   for (const recoverBeforeSync of ["source", "answer"] as const) {
     const value = submit({ recoverBeforeSync }), recovery = value.recovery!;
     assert.equal(recovery.firstState.status, "error"); assert.match(recovery.firstState.message!, /could not be confirmed/);
     assert.deepEqual(recovery.firstCookieDeletes, []);
-    assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false });
+    assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false, scopeKey: `${ids.actor}:${ids.client}` });
     assert.equal(value.calls.rpcs.filter(call => call.name === "provision_first_owner").length, 1);
-    assert.equal(value.calls.rpcs.filter(call => call.name === "save_owner_onboarding").length, recoverBeforeSync === "answer" ? 1 : 0);
+    assert.equal(value.calls.rpcs.filter(call => call.name === "save_owner_onboarding").length, recoverBeforeSync === "answer" ? 2 : 1);
     assert.equal(value.calls.rpcs.some(call => call.input?.p_command && (call.input.p_command as {action?:string}).action === "navigate"), false);
-    assert.equal(recovery.progressRevision, 0); assert.deepEqual(recovery.receiptKeys, []); assert.equal(recovery.changedKeyConflicts, 0);
+    assert.equal(recovery.progressRevision, 1); assert.deepEqual(recovery.receiptKeys, [ids.request]); assert.equal(recovery.changedKeyConflicts, 0);
     assert.equal(recovery.description, "Owner supplied project planning and customer coordination.");
-    assert.equal(recovery.knowledgeDescription, null); assert.equal(recovery.descriptionWrites, 0);
+    assert.equal(recovery.knowledgeDescription, recovery.description); assert.equal(recovery.descriptionWrites, 1);
     assert.deepEqual(value.calls.cookieDeletes, ["synthetic_handoff"]); assert.equal(value.calls.network, 0);
   }
 });
 
-test("an existing owner with untouched setup opens its saved description without applying anonymous answers or advancing progress", () => {
+test("an existing owner with untouched setup opens connections through CAS without applying anonymous answers", () => {
   const value = submit({ mode: "connect", form: { revision: "0", description: "Never overwrite the saved business from a guest draft." } });
-  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false });
-  assert.deepEqual(mutations(value), []); assert.deepEqual(value.calls.cookieDeletes, ["synthetic_handoff"]);
+  assert.deepEqual(value.state, { status: "complete", destination: "/client/onboarding", clearGuest: false, scopeKey: `${ids.actor}:${ids.client}` });
+  assert.deepEqual(mutations(value).map(call => call.input?.p_command), [{ action: "answer", field: "description", value: "Owner supplied project planning and customer coordination.", expectedProfileRevision: "a".repeat(32) }]); assert.deepEqual(value.calls.cookieDeletes, ["synthetic_handoff"]);
 });

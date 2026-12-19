@@ -15,7 +15,7 @@ export declare const BROWSER_COVERAGE: string[];
 export function browserOptions(args: readonly string[]): { plan: boolean; preflight: boolean };
 export function browserEnvironment(env: BrowserCiEnvironment, requireBrowser?: boolean): OwnerBrowserTarget;
 export function redactBrowserFailure(value: unknown, secrets?: readonly string[]): string;
-export function verificationLinkFromMessage(message: unknown, target: Pick<OwnerBrowserTarget, "supabaseUrl" | "appUrl">): string | null;
+export function verificationLinkFromMessage(message: unknown, target: Pick<OwnerBrowserTarget, "supabaseUrl" | "appUrl">, expectedNext?: "/start" | "/client/onboarding"): string | null;
 export function freshMailboxEntries(messages: unknown, priorIds: readonly string[]): ({ id: string } & Record<string, unknown>)[];
 export function mailpitMailboxEntries(response: unknown, email: string): { id: string }[];
 export function assertMailpitContainer(inspection: unknown, mailboxUrl: string): void;

@@ -5,8 +5,12 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assertPublicReviewRect, publicReviewTarget } from "./public-review-browser-scenarios.mjs";
 
-const questions = ["What is your business called?", "What does your business do?", "What timezone does your business use?", "Ready to continue with Google?"];
-const unavailable = "Google sign-in is not available here yet. Your answers stay in this tab.";
+const questions = ["What is your business called?", "What does your business do?", "What timezone does your business use?", "Which apps does your business use?", "Where should we save your workspace?"];
+const appChoices = [
+  ["hubspot", "HubSpot"], ["google_workspace", "Gmail & Google Calendar"],
+  ["microsoft_365", "Outlook & Microsoft Calendar"], ["stripe", "Stripe"],
+  ["generic_inbound_webhook", "Website intake form"], ["instagram_messaging", "Instagram"],
+];
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function classifyGuestOnboardingRequest(appUrl, requestUrl, method) {
   let url; try { url = new URL(requestUrl); } catch { return "invalid"; }
@@ -23,9 +27,19 @@ export function createGuestOnboardingRequestGuard(appUrl, record = () => {}) {
 }
 export function guestDraftIdentity(value) {
   const object = row => row && typeof row === "object" && !Array.isArray(row);
-  if (!object(value) || Object.keys(value).length !== 6 || !["version", "draftId", "requestKey", "step", "values", "expiresAt"].every(key => Object.hasOwn(value, key)) || value.version !== 1 || !uuid.test(value.draftId) || !uuid.test(value.requestKey) || !Number.isInteger(value.step) || value.step < 0 || value.step > 3 || !Number.isSafeInteger(value.expiresAt) || !object(value.values) || Object.keys(value.values).length !== 3 || !["name", "description", "timezone"].every(key => typeof value.values[key] === "string")) throw new Error("The local guest draft must retain only its complete bounded presentation contract.");
+  if (!object(value) || Object.keys(value).length !== 6 || !["version", "draftId", "requestKey", "step", "values", "expiresAt"].every(key => Object.hasOwn(value, key)) || value.version !== 1 || !uuid.test(value.draftId) || !uuid.test(value.requestKey) || !Number.isInteger(value.step) || value.step < 0 || value.step > 4 || !Number.isSafeInteger(value.expiresAt) || !object(value.values) || Object.keys(value.values).length !== 3 || !["name", "description", "timezone"].every(key => typeof value.values[key] === "string")) throw new Error("The local guest draft must retain only its complete bounded presentation contract.");
   assert.ok(value.values.name.length <= 100 && value.values.description.length <= 2000 && value.values.timezone.length <= 100, "Guest draft answers must remain bounded.");
   return { draftId: value.draftId, requestKey: value.requestKey };
+}
+export function assertGuestAppIntent(value, identity, expectedProviders) {
+  const object = row => row && typeof row === "object" && !Array.isArray(row);
+  const allowed = appChoices.map(([key]) => key), now = Date.now();
+  assert.ok(object(value) && Object.keys(value).length === 5 && ["version", "draftId", "requestKey", "providers", "expiresAt"].every(key => Object.hasOwn(value, key)) && value.version === 1 &&
+    uuid.test(value.draftId) && uuid.test(value.requestKey) && value.draftId === identity.draftId && value.requestKey === identity.requestKey &&
+    Number.isSafeInteger(value.expiresAt) && value.expiresAt > now && value.expiresAt <= now + 7200000 &&
+    Array.isArray(value.providers) && value.providers.length <= allowed.length && new Set(value.providers).size === value.providers.length && value.providers.every(provider => allowed.includes(provider)) &&
+    Array.isArray(expectedProviders) && expectedProviders.every(provider => allowed.includes(provider)) && JSON.stringify(value.providers) === JSON.stringify(expectedProviders),
+  "The tab-local Apps intent must contain only supported unique choices bound to the same bounded guest draft.");
 }
 export function assertGuestPrivateDenial(status, body) {
   assert.equal(status, 403, "The genuine anonymous onboarding API probe must remain HTTP403.");
@@ -103,8 +117,14 @@ async function assertQuestion(page, appUrl, step) {
   const heading = form.getByRole("heading", { name: questions[step], exact: true }); await heading.waitFor({ state: "visible" });
   const presentation = await heading.evaluate(node => { const style = getComputedStyle(node), rect = node.getBoundingClientRect(); return { font: parseFloat(style.fontSize), align: style.textAlign, center: rect.left + rect.width / 2, width: innerWidth }; });
   assert.ok(presentation.font >= 28 && presentation.align === "center" && Math.abs(presentation.center - presentation.width / 2) <= 2, "The actual question must be large and centered.");
-  assert.equal(await form.locator('input:not([type="hidden"]):visible,textarea:visible,select:visible').count(), step === 3 ? 0 : 1, "Only the current answer may be visible.");
-  assert.equal(await page.locator('input[type="email"],input[type="password"],nav,[data-personal-assistant-launcher],[data-work-section]').count(), 0, "Public questions must not expose private app chrome or request email/password.");
+  assert.equal(await form.locator('input:not([type="hidden"]):visible,textarea:visible,select:visible').count(), step === 3 ? appChoices.length : 1, "Only the current question's actual answer controls may be visible.");
+  if (step === 3) {
+    assert.equal(await form.getByRole("checkbox").count(), appChoices.length);
+    for (const [, label] of appChoices) assert.equal(await form.getByRole("checkbox", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`) }).count(), 1);
+  }
+  assert.equal((await form.locator('[aria-label="Setup progress"]').innerText()).trim(), `About your business · Step ${step + 1} of 5`, "The five public questions must be labelled as the initial business phase, not all workspace setup.");
+  assert.equal(await page.locator('input[type="email"]').count(), step === 4 ? 1 : 0, "Only the final neutral account question may request email.");
+  assert.equal(await page.locator('input[type="password"],nav,[data-personal-assistant-launcher],[data-work-section]').count(), 0, "Public questions must not expose private app chrome or request a password.");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 2), false, "Guest desktop/phone questions must not clip horizontally.");
   assert.doesNotMatch(await page.locator("body").innerText(), /owner-browser-[a-f0-9]{12}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/i, "No private fixture data or source identifiers may appear.");
   return form;
@@ -115,11 +135,17 @@ async function draft(page) {
   let value; try { value = JSON.parse(raw); } catch { throw new Error("The retained guest draft must be complete JSON."); }
   return guestDraftIdentity(value);
 }
+async function appIntent(page, identity, expectedProviders) {
+  const raw = await page.evaluate(() => sessionStorage.getItem("workstation:guest-app-intent:v1"));
+  assert.ok(raw && raw.length <= 2048, "Actual Apps choices must be retained only as a bounded tab-local intent.");
+  let value; try { value = JSON.parse(raw); } catch { throw new Error("The retained Apps intent must be complete JSON."); }
+  assertGuestAppIntent(value, identity, expectedProviders);
+}
 
 export async function runGoogleOnboardingBrowserScenarios({ browser, appUrl, artifacts, phase = async () => {}, onProgress = async () => {} }) {
   const target = publicReviewTarget(appUrl, artifacts); appUrl = target.appUrl;
   const report = { version: 1, status: "in_progress", activeStep: null, checks: [], screenshots: [], views: {}, privateApi: { checks: [], strictDenialPassed: false }, authHttp: { checks: [], requestCount: 0, strictDenialPassed: false }, cleanup: "not_started", googleConsentProved: false, authenticatedHandoffProved: false,
-    limits: ["Fresh anonymous contexts and synthetic local answers only; no cookie/token injection, real Google consent, authenticated handoff, workspace provisioning or provider/model action.", "Network assertions observe browser traffic only. They are not a server egress trace or database snapshot. Deliberate APIRequestContext probes are reported separately; callback redirects are never followed.", "The configured isolated run proves Google-unavailable behavior; missing-Auth-config question rendering is covered separately by source/page tests.", "Official Auth protocol fixtures and the existing genuine email-login journey are distinct evidence; neither is presented here as real Google sign-in."] };
+    limits: ["Fresh anonymous contexts and synthetic local answers only; no cookie/token injection, email send, real Google consent, authenticated handoff, workspace provisioning or provider/model action.", "Network assertions observe browser traffic only. They are not a server egress trace or database snapshot. Deliberate APIRequestContext probes are reported separately; callback redirects are never followed.", "The configured isolated run proves local Apps choices and the neutral email account screen remain reachable with Google unavailable; no email submit is clicked.", "Official Auth protocol fixtures and the existing genuine email-login journey are distinct evidence; neither is presented here as real Google sign-in."] };
   const contexts = []; let failure;
   await mkdir(artifacts, { recursive: true });
   const publish = async () => { const path = join(artifacts, "google-onboarding-report.json"); await writeFile(`${path}.tmp`, JSON.stringify(report, null, 2)); await rename(`${path}.tmp`, path); await onProgress(JSON.parse(JSON.stringify(report))); };
@@ -133,7 +159,7 @@ export async function runGoogleOnboardingBrowserScenarios({ browser, appUrl, art
       const context = await deadline("fresh anonymous context", () => browser.newContext({ viewport, isMobile: label === "phone", hasTouch: label === "phone", locale: "en-US", timezoneId: "America/Chicago", serviceWorkers: "block" })); contexts.push(context);
       assert.equal((await context.cookies()).length, 0, "Guest onboarding begins with no cookies or identity.");
       const network = { read: 0, non_read: 0, private_or_auth: 0, external: 0, invalid: 0, pageErrors: 0 };
-      const view = { viewport, network, anonymous: true, validationPreventsProgress: false, backAndRefreshRetainDraft: false, googleUnavailable: false, cookiesAfterQuestions: null };
+      const view = { viewport, network, anonymous: true, validationPreventsProgress: false, backAndRefreshRetainDraft: false, googleUnavailable: false, appsIntentRetained: false, emailScreenAvailable: false, noGooglePath: false, cookiesAfterQuestions: null };
       report.views[label] = view;
       const guard = createGuestOnboardingRequestGuard(appUrl, kind => { network[kind]++; });
       context.on("request", guard); await context.route("**/*", async route => { if (guard(route.request()) === "read") await route.continue(); else await route.abort(); });
@@ -165,15 +191,53 @@ export async function runGoogleOnboardingBrowserScenarios({ browser, appUrl, art
       });
       await stage(`${label}: timezone validation cannot provision or sign in`, async () => {
         let form = await assertQuestion(page, appUrl, 1); await form.getByRole("button", { name: "Next", exact: true }).click(); form = await assertQuestion(page, appUrl, 2);
-        const input = form.getByRole("textbox", { name: "Timezone", exact: true }); assert.equal(await input.inputValue(), ""); await input.fill("Invalid/BrowserFixture"); await form.getByRole("button", { name: "Next", exact: true }).click();
-        await form.getByRole("alert").waitFor({ state: "visible" }); await assertQuestion(page, appUrl, 2); await capture("timezone-invalid"); await input.fill("America/Chicago"); await capture("timezone-filled");
+        const input = form.getByRole("combobox", { name: "Timezone", exact: true });
+        assert.equal(await input.evaluate(node => node.tagName), "SELECT", "Timezone must be a real keyboard-accessible native dropdown.");
+        assert.equal(await input.inputValue(), "America/Chicago", "A new draft suggests the actual browser timezone without a network request.");
+        assert.ok(await input.locator("option").count() > 1); await input.getByRole("option", { name: /Chicago/ }).waitFor({ state: "attached" });
+        await input.selectOption(""); await form.getByRole("button", { name: "Next", exact: true }).click();
+        await form.getByRole("alert").waitFor({ state: "visible" }); await assertQuestion(page, appUrl, 2); await capture("timezone-invalid");
+        await input.selectOption("America/Los_Angeles"); await form.getByRole("button", { name: "Next", exact: true }).click();
+        form = await assertQuestion(page, appUrl, 3); await form.getByRole("button", { name: "Back", exact: true }).click(); await page.reload(); form = await assertQuestion(page, appUrl, 2);
+        assert.equal(await form.getByRole("combobox", { name: "Timezone", exact: true }).inputValue(), "America/Los_Angeles", "Back and refresh retain the owner's selection instead of reapplying browser detection.");
+        await form.getByRole("combobox", { name: "Timezone", exact: true }).selectOption("America/Chicago"); await capture("timezone-filled");
+        view.nativeTimezoneDropdown = true; view.browserTimezoneSuggested = true; view.selectedTimezoneSurvivesReload = true;
       });
-      await stage(`${label}: Google unavailable preserves answers without an Auth request`, async () => {
+      await stage(`${label}: optional Apps and neutral email stay local without Google`, async () => {
         let form = await assertQuestion(page, appUrl, 2); await form.getByRole("button", { name: "Next", exact: true }).click(); form = await assertQuestion(page, appUrl, 3);
-        const google = form.getByRole("button", { name: "Continue with Google", exact: true }); assert.equal(await google.isDisabled(), true, "This isolated evidence target must not start real Google authorization."); await geometry(page, google); await form.getByText(unavailable, { exact: true }).waitFor();
-        await page.reload(); form = await assertQuestion(page, appUrl, 3); assert.equal(await form.getByRole("button", { name: "Continue with Google", exact: true }).isDisabled(), true); assert.deepEqual(await draft(page), identity);
-        await form.getByRole("button", { name: "Back", exact: true }).click(); form = await assertQuestion(page, appUrl, 2); assert.equal(await form.getByRole("textbox", { name: "Timezone", exact: true }).inputValue(), "America/Chicago");
-        await form.getByRole("button", { name: "Next", exact: true }).click(); await assertQuestion(page, appUrl, 3); safe(); view.cookiesAfterQuestions = (await context.cookies()).length; assert.equal(view.cookiesAfterQuestions, 0, "Answering questions cannot create Auth or PKCE cookies."); assert.ok(network.read > 0); view.googleUnavailable = true; await capture("google-unavailable");
+        const choice = (label) => form.getByRole("checkbox", { name: new RegExp(`^${label}`) });
+        await choice("HubSpot").check(); await choice("Gmail & Google Calendar").check();
+        await appIntent(page, identity, ["hubspot", "google_workspace"]);
+        assert.equal(await form.getByRole("button", { name: "Sign in with Google", exact: true }).count(), 0, "The optional Google shortcut must be absent when identity sign-in is unconfigured; it is not a required account gate.");
+        await capture("google-unavailable");
+        await page.reload(); form = await assertQuestion(page, appUrl, 3);
+        assert.equal(await choice("HubSpot").isChecked(), true); assert.equal(await choice("Gmail & Google Calendar").isChecked(), true);
+        await appIntent(page, identity, ["hubspot", "google_workspace"]); assert.deepEqual(await draft(page), identity);
+        await geometry(page, form.getByRole("button", { name: "Continue setup", exact: true }));
+        await form.getByRole("button", { name: "Continue setup", exact: true }).click(); form = await assertQuestion(page, appUrl, 4);
+        assert.equal(await form.getByRole("button", { name: "Sign in with Google", exact: true }).count(), 0);
+        assert.equal(await form.getByRole("textbox", { name: "Email address", exact: true }).inputValue(), "", "The neutral account question cannot infer another person's email.");
+        await geometry(page, form.getByRole("textbox", { name: "Email address", exact: true }));
+        await form.getByRole("button", { name: "Email me a verification link", exact: true }).waitFor({ state: "visible" });
+        await appIntent(page, identity, ["hubspot", "google_workspace"]); assert.deepEqual(await draft(page), identity);
+        // Back and Skip are actual presentation controls. No email-send or
+        // Google button is clicked anywhere in this read-only scenario.
+        await form.getByRole("button", { name: "Back", exact: true }).click(); form = await assertQuestion(page, appUrl, 3);
+        assert.equal(await choice("HubSpot").isChecked(), true); assert.equal(await choice("Gmail & Google Calendar").isChecked(), true);
+        await form.getByRole("button", { name: "Skip for now", exact: true }).click(); form = await assertQuestion(page, appUrl, 4);
+        await appIntent(page, identity, []); assert.deepEqual(await draft(page), identity);
+        await form.getByRole("button", { name: "Back", exact: true }).click(); form = await assertQuestion(page, appUrl, 3);
+        assert.equal(await choice("HubSpot").isChecked(), false); assert.equal(await choice("Gmail & Google Calendar").isChecked(), false);
+        await choice("HubSpot").check(); await form.getByRole("button", { name: "Continue setup", exact: true }).click(); await assertQuestion(page, appUrl, 4);
+        await page.reload(); form = await assertQuestion(page, appUrl, 4); await appIntent(page, identity, ["hubspot"]); assert.deepEqual(await draft(page), identity);
+        await form.getByRole("button", { name: "Back", exact: true }).click(); form = await assertQuestion(page, appUrl, 3);
+        await form.getByRole("button", { name: "Back", exact: true }).click(); form = await assertQuestion(page, appUrl, 2); assert.equal(await form.getByRole("combobox", { name: "Timezone", exact: true }).inputValue(), "America/Chicago");
+        await form.getByRole("button", { name: "Next", exact: true }).click(); form = await assertQuestion(page, appUrl, 3); assert.equal(await choice("HubSpot").isChecked(), true);
+        await form.getByRole("button", { name: "Continue setup", exact: true }).click(); await assertQuestion(page, appUrl, 4);
+        await appIntent(page, identity, ["hubspot"]); assert.deepEqual(await draft(page), identity);
+        safe(); view.cookiesAfterQuestions = (await context.cookies()).length; assert.equal(view.cookiesAfterQuestions, 0, "Local basics, Apps intent and the untouched email screen cannot create Auth or PKCE cookies."); assert.ok(network.read > 0);
+        view.googleUnavailable = true; view.appsIntentRetained = true; view.emailScreenAvailable = true; view.noGooglePath = true;
+        await capture("email-account-step");
       });
       await stage(`${label}: genuine anonymous private API denial`, async () => {
         // APIRequestContext is separate from the observed page traffic. Exactly

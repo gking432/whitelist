@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { EMAIL_ONBOARDING_ATTEMPT_COOKIE } from "@/lib/auth/email-onboarding";
 import { loadFirstOwnerEntry } from "@/lib/auth/first-owner";
 import { canReadBusinessWorkspace } from "@/lib/business/access";
 
@@ -46,6 +48,7 @@ export default async function ClientPortalLayout({
         else if (entry.state === "existing" && entry.destination !== "/client") destination = entry.destination;
       } catch { /* A failed eligibility check never grants setup access. */ }
     }
+    if (destination === "/start" && (await cookies()).has(EMAIL_ONBOARDING_ATTEMPT_COOKIE)) redirect("/start?email=return");
     if (destination) redirect(destination);
     const localPreview =
       process.env.NODE_ENV !== "production" && isLocalDevAutoLoginEnabled();

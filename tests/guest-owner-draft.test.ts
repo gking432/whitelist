@@ -23,7 +23,7 @@ test("strict guest parsing rejects identity/provider/URL payloads, malformed/exp
   const draft = newGuestOwnerDraft(draftId, requestKey, now);
   for (const value of [
     { ...draft, version: 2 }, { ...draft, actorId: otherId }, { ...draft, clientId: otherId }, { ...draft, email: "private@synthetic.invalid" }, { ...draft, tokens: "secret" }, { ...draft, providerStatus: "connected" }, { ...draft, url: authorize },
-    { ...draft, step: 4 }, { ...draft, step: -1 }, { ...draft, draftId: "unknown" }, { ...draft, requestKey: "unknown" }, { ...draft, expiresAt: now }, { ...draft, expiresAt: now + GUEST_OWNER_DRAFT_TTL_MS + 1 },
+    { ...draft, step: 5 }, { ...draft, step: -1 }, { ...draft, draftId: "unknown" }, { ...draft, requestKey: "unknown" }, { ...draft, expiresAt: now }, { ...draft, expiresAt: now + GUEST_OWNER_DRAFT_TTL_MS + 1 },
     { ...draft, values: { ...draft.values, actorId: otherId } }, { ...draft, values: { ...draft.values, name: "n".repeat(101) } }, { ...draft, values: { ...draft.values, description: "d".repeat(2001) } }, { ...draft, values: { ...draft.values, timezone: "UTC\u0000" } },
   ]) assert.equal(parseGuestOwnerDraft(JSON.stringify(value), now), null);
   assert.equal(parseGuestOwnerDraft("{broken", now), null); assert.equal(parseGuestOwnerDraft(" ".repeat(16385), now), null);

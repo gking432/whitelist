@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertGuestGoogleCallbackDenial, assertGuestGoogleStartDenial, assertGuestPrivateDenial, classifyGuestOnboardingRequest, createGuestOnboardingRequestGuard, guestDraftIdentity, inspectGuestGoogleCallbackHttp, inspectGuestGoogleStartHttp, runGoogleOnboardingBrowserScenarios, type GoogleHttpEvidence, type GoogleOnboardingBrowserReport } from "../scripts/google-onboarding-browser-scenarios.mjs";
+import { assertGuestAppIntent, assertGuestGoogleCallbackDenial, assertGuestGoogleStartDenial, assertGuestPrivateDenial, classifyGuestOnboardingRequest, createGuestOnboardingRequestGuard, guestDraftIdentity, inspectGuestGoogleCallbackHttp, inspectGuestGoogleStartHttp, runGoogleOnboardingBrowserScenarios, type GoogleHttpEvidence, type GoogleOnboardingBrowserReport } from "../scripts/google-onboarding-browser-scenarios.mjs";
 
 const origin = "http://127.0.0.1:3000", draftId = "11111111-1111-4111-8111-111111111111", requestKey = "22222222-2222-4222-8222-222222222222";
 const localDraft = { version: 1, draftId, requestKey, step: 1, values: { name: "Synthetic browser draft", description: "No account or business is created by these local answers.", timezone: "America/Chicago" }, expiresAt: 1800000000000 };
@@ -19,6 +19,8 @@ test("local-answer traffic fails closed for Auth, private APIs, writes, external
   assert.equal(classifyGuestOnboardingRequest(origin, `${origin}/_next/static/chunk.js`, "HEAD"), "read");
   assert.equal(classifyGuestOnboardingRequest(origin, `${origin}/preview`, "GET"), "read");
   for (const path of ["/auth/google/start", "/auth/v1/authorize", "/api/business/onboarding", "/rest/v1/businesses", "/client", "/partner/example", "/admin", "/login?next=%2Fstart", "/%61pi/business/context"]) assert.equal(classifyGuestOnboardingRequest(origin, `${origin}${path}`, "GET"), "private_or_auth");
+  assert.equal(classifyGuestOnboardingRequest(origin, `${origin}/auth/setup/email`, "GET"), "private_or_auth");
+  assert.equal(classifyGuestOnboardingRequest(origin, `${origin}/auth/setup/email`, "POST"), "non_read", "This read-only module must fail if it accidentally sends the neutral email form.");
   for (const path of ["/api%2fbusiness", "/x%2f..%2fauth", "/%2561pi", "/%ZZ"]) assert.equal(classifyGuestOnboardingRequest(origin, `${origin}${path}`, "GET"), "invalid");
   assert.equal(classifyGuestOnboardingRequest(origin, `${origin}/start`, "POST"), "non_read");
   for (const url of ["https://accounts.google.com/o/oauth2/v2/auth", "https://project.supabase.co/auth/v1/authorize"]) assert.equal(classifyGuestOnboardingRequest(origin, url, "GET"), "external");
@@ -34,7 +36,24 @@ test("request and interception events retain one immutable forbidden decision an
 
 test("refresh evidence accepts only bounded complete local draft identity without actor, account or token fields", () => {
   assert.deepEqual(guestDraftIdentity(localDraft), { draftId, requestKey });
-  for (const draft of [{ ...localDraft, actorId: draftId }, { ...localDraft, access_token: "private" }, { ...localDraft, draftId: "unknown" }, { ...localDraft, requestKey: "" }, { ...localDraft, step: 4 }, { ...localDraft, values: { ...localDraft.values, name: "x".repeat(101) } }, { ...localDraft, values: { name: "Missing answer shape" } }, null, []]) assert.throws(() => guestDraftIdentity(draft));
+  assert.deepEqual(guestDraftIdentity({ ...localDraft, step: 4 }), { draftId, requestKey }, "The final neutral email question remains part of the same five-step local draft.");
+  for (const draft of [{ ...localDraft, actorId: draftId }, { ...localDraft, access_token: "private" }, { ...localDraft, draftId: "unknown" }, { ...localDraft, requestKey: "" }, { ...localDraft, step: 5 }, { ...localDraft, values: { ...localDraft.values, name: "x".repeat(101) } }, { ...localDraft, values: { name: "Missing answer shape" } }, null, []]) assert.throws(() => guestDraftIdentity(draft));
+});
+
+test("Apps intent survives only with the same draft IDs, supported choices and a local presentation-only envelope", () => {
+  const identity = { draftId, requestKey }, intent = { version: 1, ...identity, providers: ["hubspot", "google_workspace"], expiresAt: Date.now() + 60000 };
+  assertGuestAppIntent(intent, identity, ["hubspot", "google_workspace"]);
+  assertGuestAppIntent({ ...intent, providers: ["hubspot"] }, identity, ["hubspot"]);
+  assertGuestAppIntent({ ...intent, providers: [] }, identity, []);
+  for (const value of [
+    { ...intent, draftId: requestKey }, { ...intent, requestKey: draftId },
+    { ...intent, version: 2 }, { ...intent, expiresAt: Date.now() - 1 }, { ...intent, expiresAt: Number.MAX_SAFE_INTEGER },
+    { ...intent, providers: ["unsupported_cloud"] }, { ...intent, providers: ["hubspot", "hubspot"] }, { ...intent, providers: null },
+    { ...intent, actorId: draftId }, { ...intent, accountId: requestKey }, { ...intent, connected: true },
+    { ...intent, permissions: ["send"] }, { ...intent, email: "private@synthetic.invalid" }, { ...intent, access_token: "private" },
+    null, [],
+  ]) assert.throws(() => assertGuestAppIntent(value, identity, ["hubspot", "google_workspace"]));
+  assert.throws(() => assertGuestAppIntent(intent, identity, ["google_workspace", "hubspot"]), "Back/refresh must retain the exact selected intent without rewriting its order.");
 });
 
 test("the one anonymous private probe requires actual403 and its exact safe JSON rather than200, unavailable, Origin failure or private data", () => {

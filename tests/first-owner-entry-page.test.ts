@@ -93,7 +93,7 @@ test("authenticated eligible new owner sees exactly one real create form after t
 test("existing business and operator destinations preserve their prior verified entry without a readiness query", () => {
   for (const destination of ["/client", "/partner", "/control"] as const) {
     const result = startPage({ authenticated: true, ready: false, forbidReadiness: true, entry: { state: "existing", destination } });
-    assert.equal(result.redirect, destination); assert.equal(result.forms.length, 0);
+    assert.equal(result.redirect, destination === "/client" ? "/client/apps" : destination); assert.equal(result.forms.length, 0);
     assert.deepEqual(result.calls, { auth: 1, userClient: 1, entry: 1, adminClient: 0, readiness: 0 });
   }
 });
@@ -137,17 +137,17 @@ test("existing owner Google return uses the fresh portal client and saved progre
     assert.doesNotMatch(JSON.stringify(result.handoffs), /private-business-answers-must-not-render|carrier|issuedAt|expiresAt|sessionId/);
   }
 });
-test("an existing workspace with untouched saved setup prompts for its saved description before apps", () => {
+test("an existing workspace with untouched saved setup resumes apps without resubmitting its description", () => {
   const result = startPage({ authenticated: true, forbidReadiness: true, query: { google: "return" }, handoff: "valid", entry: { state: "existing", destination: "/client" }, progressRevision: 0 });
   assert.equal(result.redirect, null); assert.equal(result.handoffs.length, 1);
-  assert.equal(result.handoffs[0].mode, "connect"); assert.equal(result.handoffs[0].startAtDescription, true); assert.equal(result.handoffs[0].revision, 0);
+  assert.equal(result.handoffs[0].mode, "connect"); assert.equal(result.handoffs[0].startAtDescription, undefined); assert.equal(result.handoffs[0].revision, 0);
   assert.deepEqual(result.googleCalls.rpcs, [{ name: "get_owner_onboarding", input: { p_client: clientId } }]);
   assert.equal(result.calls.readiness, 0); assert.equal(result.googleCalls.network, 0);
 });
 test("invalid, expired and actor-mismatched actual encrypted handoffs preserve existing redirects without reading private setup", () => {
   for (const handoff of ["invalid", "expired", "other_actor"] as const) {
     const result = startPage({ authenticated: true, forbidReadiness: true, query: { google: "return" }, handoff, entry: { state: "existing", destination: "/client" } });
-    assert.equal(result.redirect, "/client"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []); assert.equal(result.googleCalls.portal, 0); assert.deepEqual(result.googleCalls.rpcs, []);
+    assert.equal(result.redirect, "/client/apps"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []); assert.equal(result.googleCalls.portal, 0); assert.deepEqual(result.googleCalls.rpcs, []);
     assert.doesNotMatch(JSON.stringify(result), /invalid-private-carrier|private-business-answers|private-backend-text/);
   }
 });
@@ -157,12 +157,12 @@ test("restart and non-return navigation bypass the carrier while preserving elig
     assert.equal(result.forms.length, 1); assert.deepEqual(result.handoffs, []); assert.equal(result.googleCalls.cookie, 0); assert.equal(result.googleCalls.handoff, 0); assert.equal(result.googleCalls.sessionVerification, 0); assert.equal(result.calls.readiness, 1);
   }
   const existing = startPage({ authenticated: true, query: { google: "return", restart: "1" }, handoff: "valid", entry: { state: "existing", destination: "/client" }, forbidReadiness: true });
-  assert.equal(existing.redirect, "/client"); assert.deepEqual(existing.handoffs, []); assert.equal(existing.googleCalls.cookie, 0);
+  assert.equal(existing.redirect, "/client/apps"); assert.deepEqual(existing.handoffs, []); assert.equal(existing.googleCalls.cookie, 0);
 });
 test("a wrong-SID handoff or same-actor fresh sign-in cannot load the previous session's existing-business handoff", () => {
   for (const patch of [{ handoff: "other_session" as const }, { sameActorRelogin: true }, { unverifiedSession: true }]) {
     const result = startPage({ authenticated: true, query: { google: "return" }, handoff: "valid", entry: { state: "existing", destination: "/client" }, forbidReadiness: true, ...patch });
-    assert.equal(result.redirect, "/client"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
+    assert.equal(result.redirect, "/client/apps"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
     assert.equal(result.googleCalls.sessionVerification, 1); assert.equal(result.googleCalls.portal, 0); assert.deepEqual(result.googleCalls.rpcs, []); assert.equal(result.googleCalls.network, 0);
   }
   const newOwner = startPage({ authenticated: true, ready: true, query: { google: "return" }, handoff: "valid", sameActorRelogin: true, entry: { state: "new" } });
@@ -175,7 +175,7 @@ test("a valid handoff cannot override blocked/setup-required entry or unauthoriz
   }
   for (const patch of [{ portalKind: "unavailable" }, { portalRole: "client_manager" }, { portalActorMismatch: true }, { impersonating: true }, { viewOnly: true }, { progressError: true }, { progressMalformed: true }]) {
     const result = startPage({ authenticated: true, query: { google: "return" }, handoff: "valid", entry: { state: "existing", destination: "/client" }, forbidReadiness: true, ...patch });
-    assert.equal(result.redirect, "/client"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
+    assert.equal(result.redirect, "/client/apps"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
     assert.ok(result.googleCalls.rpcs.every(call => call.name === "get_owner_onboarding")); assert.equal(result.googleCalls.network, 0);
   }
 });
@@ -198,7 +198,7 @@ test("action rerender preserves the original verified attempt after create becom
     const handoff = result.handoffs[0];
     assert.equal(handoff.mode, "connect"); assert.equal(handoff.actorId, initial.handoffs[0].actorId);
     assert.equal(handoff.attemptId, initial.handoffs[0].attemptId); assert.equal(handoff.draftId, initial.handoffs[0].draftId); assert.equal(handoff.requestKey, initial.handoffs[0].requestKey);
-    assert.equal(handoff.revision, progressRevision); assert.equal(handoff.startAtDescription, progressRevision === 0 ? true : undefined);
+    assert.equal(handoff.revision, progressRevision); assert.equal(handoff.startAtDescription, undefined);
     assert.equal(result.googleCalls.headers, 1); assert.equal(result.googleCalls.sessionVerification, 1); assert.equal(result.googleCalls.handoff, 1); assert.equal(result.googleCalls.portal, 1);
     assert.deepEqual(result.googleCalls.rpcs, [{ name: "get_owner_onboarding", input: { p_client: clientId } }]);
     assert.equal(result.calls.readiness, 0); assert.equal(result.googleCalls.network, 0);
@@ -219,7 +219,7 @@ test("an original header carrier is not a normalGET fallback and requires explic
     { query: {} }, { query: { google: "failed" } }, { query: { google: "return", restart: "1" } }, { originalHandoff: undefined },
   ] satisfies Scenario[]) {
     const result = startPage({ ...actionRerender, ...patch });
-    assert.equal(result.redirect, "/client"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
+    assert.equal(result.redirect, "/client/apps"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
     assert.equal(result.googleCalls.sessionVerification, 0); assert.equal(result.googleCalls.handoff, 0); assert.equal(result.googleCalls.portal, 0); assert.deepEqual(result.googleCalls.rpcs, []); assert.equal(result.googleCalls.network, 0);
   }
 });
@@ -229,7 +229,7 @@ test("duplicate, tampered, expired, wrong-actor and wrong-session original carri
     { originalHandoff: "expired" }, { originalHandoff: "other_actor" }, { originalHandoff: "other_session" }, { sameActorRelogin: true }, { unverifiedSession: true },
   ] satisfies Scenario[]) {
     const result = startPage({ ...actionRerender, ...patch });
-    assert.equal(result.redirect, "/client"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
+    assert.equal(result.redirect, "/client/apps"); assert.deepEqual(result.handoffs, []); assert.deepEqual(result.forms, []);
     assert.equal(result.googleCalls.portal, 0); assert.deepEqual(result.googleCalls.rpcs, []); assert.equal(result.googleCalls.network, 0);
     assert.doesNotMatch(JSON.stringify(result), /invalid-private-carrier|private-business-answers|private-backend-text|sessionId|issuedAt|expiresAt/);
     assert.equal(result.googleCalls.sessionVerification, patch.originalHandoff?.startsWith("duplicate") ? 0 : 1);
