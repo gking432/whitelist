@@ -1,3 +1,4 @@
+export declare const appChoices: readonly (readonly [string, string])[];
 export type GoogleGuestRequestKind = "read" | "non_read" | "private_or_auth" | "external" | "invalid";
 export type GuestDraftIdentity = { draftId: string; requestKey: string };
 export type GoogleStartHttpCheck = "missing_origin" | "foreign_origin" | "invalid_body" | "extra_body" | "oversized_body" | "unavailable";

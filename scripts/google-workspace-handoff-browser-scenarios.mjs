@@ -186,14 +186,14 @@ export async function runGoogleWorkspaceHandoffBrowserScenarios({ admin, fixture
       await stage(`${owner.label}: rendered draft tampering is denied`, async () => {
         const value = make(), initial = await current(), panel = await render(cookie(value));
         await panel.locator('input[name="draftId"]').evaluate((node, changed) => { node.value = changed; }, randomUUID());
-        await denied(panel, "That Google setup attempt expired or changed. Start again; your draft stays in this tab.");
+        await denied(panel, "That setup verification expired or changed. Start again; your draft stays in this tab.");
         unchanged(await current(), initial, "A tampered hidden draft must not write progress."); assert.equal(await receipt(admin, fixture, owner, value.requestKey), null);
         await verifyUnchanged();
       });
       await stage(`${owner.label}: session changes after rendering are denied`, async () => {
         const value = make(), initial = await current(), panel = await render(cookie(value));
         await set(cookie({ ...value, sessionId: randomUUID() }));
-        await denied(panel, "That Google setup attempt expired or changed. Start again; your draft stays in this tab.");
+        await denied(panel, "That setup verification expired or changed. Start again; your draft stays in this tab.");
         unchanged(await current(), initial, "A stale-session carrier must not write progress."); assert.equal(await receipt(admin, fixture, owner, value.requestKey), null);
         await verifyUnchanged();
       });

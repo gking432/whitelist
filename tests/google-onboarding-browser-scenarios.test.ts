@@ -3,7 +3,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { assertGuestAppIntent, assertGuestGoogleCallbackDenial, assertGuestGoogleStartDenial, assertGuestPrivateDenial, classifyGuestOnboardingRequest, createGuestOnboardingRequestGuard, guestDraftIdentity, inspectGuestGoogleCallbackHttp, inspectGuestGoogleStartHttp, runGoogleOnboardingBrowserScenarios, type GoogleHttpEvidence, type GoogleOnboardingBrowserReport } from "../scripts/google-onboarding-browser-scenarios.mjs";
+import { ownerProviderOptions } from "../lib/connections/provider-options.ts";
+import { OWNER_PROVIDERS } from "../lib/connections/types.ts";
+import { appChoices, assertGuestAppIntent, assertGuestGoogleCallbackDenial, assertGuestGoogleStartDenial, assertGuestPrivateDenial, classifyGuestOnboardingRequest, createGuestOnboardingRequestGuard, guestDraftIdentity, inspectGuestGoogleCallbackHttp, inspectGuestGoogleStartHttp, runGoogleOnboardingBrowserScenarios, type GoogleHttpEvidence, type GoogleOnboardingBrowserReport } from "../scripts/google-onboarding-browser-scenarios.mjs";
 
 const origin = "http://127.0.0.1:3000", draftId = "11111111-1111-4111-8111-111111111111", requestKey = "22222222-2222-4222-8222-222222222222";
 const localDraft = { version: 1, draftId, requestKey, step: 1, values: { name: "Synthetic browser draft", description: "No account or business is created by these local answers.", timezone: "America/Chicago" }, expiresAt: 1800000000000 };
@@ -40,11 +42,21 @@ test("refresh evidence accepts only bounded complete local draft identity withou
   for (const draft of [{ ...localDraft, actorId: draftId }, { ...localDraft, access_token: "private" }, { ...localDraft, draftId: "unknown" }, { ...localDraft, requestKey: "" }, { ...localDraft, step: 5 }, { ...localDraft, values: { ...localDraft.values, name: "x".repeat(101) } }, { ...localDraft, values: { name: "Missing answer shape" } }, null, []]) assert.throws(() => guestDraftIdentity(draft));
 });
 
+test("guest browser choices match all five owner providers and their visible labels regardless of setup", () => {
+  assert.equal(appChoices.length, 5);
+  assert.deepEqual(appChoices.map(([key]) => key), OWNER_PROVIDERS);
+  for (const configured of [false, true]) {
+    const options = ownerProviderOptions({ google: configured, microsoft: configured, hubspot: configured, secureStorage: configured });
+    assert.deepEqual(appChoices, options.map(({ key, label }) => [key, label]));
+  }
+});
+
 test("Apps intent survives only with the same draft IDs, supported choices and a local presentation-only envelope", () => {
   const identity = { draftId, requestKey }, intent = { version: 1, ...identity, providers: ["hubspot", "google_workspace"], expiresAt: Date.now() + 60000 };
   assertGuestAppIntent(intent, identity, ["hubspot", "google_workspace"]);
   assertGuestAppIntent({ ...intent, providers: ["hubspot"] }, identity, ["hubspot"]);
   assertGuestAppIntent({ ...intent, providers: [] }, identity, []);
+  assert.throws(() => assertGuestAppIntent({ ...intent, providers: ["instagram_messaging"] }, identity, ["instagram_messaging"]));
   for (const value of [
     { ...intent, draftId: requestKey }, { ...intent, requestKey: draftId },
     { ...intent, version: 2 }, { ...intent, expiresAt: Date.now() - 1 }, { ...intent, expiresAt: Number.MAX_SAFE_INTEGER },

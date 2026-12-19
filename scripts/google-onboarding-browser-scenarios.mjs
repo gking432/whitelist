@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { assertPublicReviewRect, publicReviewTarget } from "./public-review-browser-scenarios.mjs";
 
 const questions = ["What is your business called?", "What does your business do?", "What timezone does your business use?", "Which apps does your business use?", "Where should we save your workspace?"];
-const appChoices = [
+export const appChoices = [
   ["hubspot", "HubSpot"], ["google_workspace", "Gmail & Google Calendar"],
   ["microsoft_365", "Outlook & Microsoft Calendar"], ["stripe", "Stripe"],
-  ["generic_inbound_webhook", "Website intake form"], ["instagram_messaging", "Instagram"],
+  ["generic_inbound_webhook", "Website intake form"],
 ];
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function classifyGuestOnboardingRequest(appUrl, requestUrl, method) {

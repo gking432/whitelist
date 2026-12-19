@@ -79,6 +79,8 @@ export async function assertOnboardingLayout(page) {
 }
 export async function finishInitialOwnerOnboarding({ page, target, scopeKey, businessName, phase = async () => {} }) {
   scopeHeaders(scopeKey);
+  // The confirmed handoff resumes at Apps. Exercise the saved answer via Back.
+  await clickStep(page, target, scopeKey, "connections", "description", "Back", { action: "navigate", step: "description" }, phase);
   await phase("initial onboarding: saved description");
   const description = (await atStep(page, "description")).getByLabel("Business description", { exact: true });
   await description.waitFor({ state: "visible" }); assert.ok((await description.inputValue()).trim().length > 0, "The wizard must retain the actual provisioned description.");

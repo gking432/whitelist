@@ -156,8 +156,9 @@ export async function runNeutralOnboardingBrowserScenarios({ browser, admin, fix
         const panel = await guestStep(page, 3); await panel.getByRole("heading", { name: "Which apps does your business use?", exact: true }).waitFor();
         assert.equal(await page.locator('input[type="email"]').count(), 0);
         if (view === "desktop") {
-          const choice = panel.getByRole("checkbox", { name: /Outlook & Microsoft Calendar/ }); await choice.check();
-          await panel.locator("label").filter({ has: choice }).getByText("Connection setup needed", { exact: true }).waitFor();
+          const choice = panel.locator("label").filter({ hasText: "Outlook & Microsoft Calendar" });
+          await choice.getByRole("checkbox", { name: /Outlook & Microsoft Calendar/ }).check();
+          await choice.getByText("Connection setup needed", { exact: true }).waitFor();
         }
         await capture(page, `neutral-${view}-apps-before-auth`);
         const next = panel.getByRole("button", { name: view === "desktop" ? "Continue setup" : "Skip for now", exact: true }); await nativeGeometry(page, next); await next.click();
