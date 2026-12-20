@@ -31,7 +31,7 @@ export const discoverySnapshot = z.object({
 type Snapshot = z.infer<typeof discoverySnapshot>;
 type EventRow = Snapshot["events"][number];
 export type Moment = { at: string; label: string; title?: string; url?: string; account?: string };
-type Person = { email: string; name: string; timeline: Moment[] };
+type Person = { id?: string; phone?: string; email: string; name: string; timeline: Moment[] };
 export type DiscoveryResult = {
   destination: "HubSpot" | "Meridian";
   profiles: Person[];
@@ -186,7 +186,7 @@ export function discoverCustomers(snapshot: Snapshot, selected: string | null, a
         if (item.account === link.account) { approved.push(item); timeline.push(item.moment); }
       }
     }
-    result.profiles.push({ name: contact.name?.trim() || displayName(approved) || email, email, timeline: timeline.sort(byTime) });
+    result.profiles.push({ id: contact.id, name: contact.name?.trim() || displayName(approved) || email, email, timeline: timeline.sort(byTime) });
   }
   for (const [email, rows] of groups) {
     const matches = contacts.get(email) ?? [];

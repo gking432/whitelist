@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { connectionsContextDecision } from "@/lib/connections/context";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { readOwnerAccounts } from "@/lib/connections/owner-accounts";
-import { CustomerDiscovery } from "@/components/business/customer-discovery";
+import { CustomerReview } from "@/components/business/customer-channels";
+import { readOwnerProviderOptions } from "@/lib/connections/provider-options";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: { absolute: "Customers" } };
@@ -18,6 +19,6 @@ export default async function CustomersPage() {
   const key = user.id + ":" + scope.clientId;
   return <div className="min-w-0 max-w-3xl space-y-5">
     <h1 className="text-2xl font-medium tracking-tight">Customers</h1>
-    <CustomerDiscovery key={key} apps={apps} scopeKey={key} />
+    <CustomerReview providers={readOwnerProviderOptions()} key={key} apps={apps} scopeKey={key} />
   </div>;
 }

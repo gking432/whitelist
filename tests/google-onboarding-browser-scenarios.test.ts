@@ -42,8 +42,8 @@ test("refresh evidence accepts only bounded complete local draft identity withou
   for (const draft of [{ ...localDraft, actorId: draftId }, { ...localDraft, access_token: "private" }, { ...localDraft, draftId: "unknown" }, { ...localDraft, requestKey: "" }, { ...localDraft, step: 5 }, { ...localDraft, values: { ...localDraft.values, name: "x".repeat(101) } }, { ...localDraft, values: { name: "Missing answer shape" } }, null, []]) assert.throws(() => guestDraftIdentity(draft));
 });
 
-test("guest browser choices match all five owner providers and their visible labels regardless of setup", () => {
-  assert.equal(appChoices.length, 5);
+test("guest browser choices match all eight owner providers and their visible labels regardless of setup", () => {
+  assert.equal(appChoices.length, 8);
   assert.deepEqual(appChoices.map(([key]) => key), OWNER_PROVIDERS);
   for (const configured of [false, true]) {
     const options = ownerProviderOptions({ google: configured, microsoft: configured, hubspot: configured, secureStorage: configured });
@@ -56,7 +56,7 @@ test("Apps intent survives only with the same draft IDs, supported choices and a
   assertGuestAppIntent(intent, identity, ["hubspot", "google_workspace"]);
   assertGuestAppIntent({ ...intent, providers: ["hubspot"] }, identity, ["hubspot"]);
   assertGuestAppIntent({ ...intent, providers: [] }, identity, []);
-  assert.throws(() => assertGuestAppIntent({ ...intent, providers: ["instagram_messaging"] }, identity, ["instagram_messaging"]));
+  assert.throws(() => assertGuestAppIntent({ ...intent, providers: ["instagram_ads"] }, identity, ["instagram_ads"]));
   for (const value of [
     { ...intent, draftId: requestKey }, { ...intent, requestKey: draftId },
     { ...intent, version: 2 }, { ...intent, expiresAt: Date.now() - 1 }, { ...intent, expiresAt: Number.MAX_SAFE_INTEGER },

@@ -12,7 +12,7 @@ function date(at: string) {
   return new Date(at).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 export function CustomerTimeline({ entries }: { entries: Moment[] }) {
-  if (!entries.length) return <p>No verified timeline entries are available.</p>;
+  if (!entries.length) return <p>No current timeline entries are available.</p>;
   return <>
     <dl className="my-4 grid gap-2 text-xs sm:grid-cols-2">
       {([["Earliest shown", entries[0]], ["Latest shown", entries[entries.length - 1]]] as const).map(([title, item]) =>
@@ -80,7 +80,7 @@ export function CustomerDiscovery({ scopeKey, apps, embedded = false, disabled =
     }
   }
   useEffect(() => () => { lock.current?.abort(); lock.current = null; }, []);
-  const match = (person: { email: string; name: string }) => (person.email + " " + person.name).toLowerCase().includes(search.trim().toLowerCase());
+  const match = (person: { email: string; name: string; phone?: string }) => (person.email + " " + person.name + " " + (person.phone || "")).toLowerCase().includes(search.trim().toLowerCase());
   const profiles = data?.profiles.filter(match) ?? [], suggestions = data?.suggestions.filter(match) ?? [];
   return <section aria-label="Customer discovery" className="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left text-sm leading-6 text-slate-600">
     <h2 className="text-lg font-semibold text-slate-950">{embedded ? "Discover customers" : "Find customers in your apps"}</h2>
@@ -108,8 +108,8 @@ export function CustomerDiscovery({ scopeKey, apps, embedded = false, disabled =
     {retry && <button type="button" className={button} disabled={blocked} onClick={() => void run(retry)}>Retry reviewed save</button>}
     {data && <>
       {data.notices.map(line => <p key={line} className="text-amber-900">{line}</p>)}
-      <p>{data.destination === "HubSpot" ? "HubSpot is selected. Only exact matches to a single imported contact can be linked. HubSpot stays unchanged." : "New customers are saved by email in Meridian. Matching contacts keep their existing details."}</p>
-      <label htmlFor={id} className="block font-medium text-slate-800">Search by name or email</label>
+      <p>{data.destination === "HubSpot" ? "HubSpot is selected. Only exact matches to a single imported contact can be linked. HubSpot stays unchanged." : "Gmail discoveries are saved by email in Meridian. Matching contacts keep their existing details."}</p>
+      <label htmlFor={id} className="block font-medium text-slate-800">Search by name, email or phone</label>
       <input type="search" id={id} className={field} value={search} onChange={e => filter(e.target.value)} autoComplete="off" />
       <p role="status">{data.pending && !suggestions.length ? "Review incomplete" : suggestions.length + " to review"} · {profiles.length} saved profiles</p>
       {!data.pending && !suggestions.length && !profiles.length && <p>No matches to show. Only unique addresses with reliable evidence appear. You can check again later.</p>}
@@ -123,8 +123,8 @@ export function CustomerDiscovery({ scopeKey, apps, embedded = false, disabled =
         <button type="button" disabled={blocked} className={primary} onClick={() => void run({ action: "approve", account, review: person.review, key: crypto.randomUUID() })}>{person.existing ? "Confirm and link history" : "Confirm and save customer"}</button>
       </details>)}
       {profiles.length > 0 && <h3 className="font-semibold text-slate-900">Customers · {data.destination}</h3>}
-      {profiles.map(person => <details key={person.email} className="rounded-xl bg-white px-4 py-2">
-        <summary className="min-h-11 cursor-pointer break-words py-2 font-medium text-slate-950">{person.name}{person.name !== person.email && <span className="block text-xs text-slate-600">{person.email}</span>}</summary>
+      {profiles.map(person => <details key={person.id || person.email} className="rounded-xl bg-white px-4 py-2">
+        <summary className="min-h-11 cursor-pointer break-words py-2 font-medium text-slate-950">{person.name}{person.name !== person.email && <span className="block text-xs text-slate-600">{person.email}</span>}{person.phone && <span className="block text-xs text-slate-600">{person.phone}</span>}</summary>
         <CustomerTimeline entries={person.timeline} />
       </details>)}
     </>}

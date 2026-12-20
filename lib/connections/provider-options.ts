@@ -1,9 +1,10 @@
 import { getHubSpotOAuthClient } from "../integrations/providers/hubspot-oauth.ts";
 import { getGoogleOAuthClient, getMicrosoftOAuthClient, getSecretsEncryptionKey } from "../env.ts";
+import { metaChannelReady } from "./customer-channel-config.ts";
 import type { ConnectionProviderOption } from "./types.ts";
 
 export function ownerProviderOptions(configuration: {
-  google: boolean; microsoft: boolean; secureStorage: boolean; hubspot?: boolean;
+  google: boolean; microsoft: boolean; secureStorage: boolean; hubspot?: boolean; instagram?: boolean; messenger?: boolean;
 }): ConnectionProviderOption[] {
   const ready = configuration.secureStorage;
   return [
@@ -30,6 +31,12 @@ export function ownerProviderOptions(configuration: {
       detail: ready ? "Create an intake endpoint for your website form. New submissions become shared leads; customer-facing actions keep their existing permissions."
         : "Your operator needs to finish secure connection setup before creating an intake endpoint.",
       capabilities: ["lead.webhook"] },
+    { key: "instagram_messaging", label: "Instagram business DMs", category: "messaging", setup: "source", available: ready && !!configuration.instagram,
+      detail: "Read recent DMs from a professional Instagram account linked to a Facebook Page.", capabilities: ["message.read"] },
+    { key: "facebook_messenger", label: "Facebook Page Messenger", category: "messaging", setup: "source", available: ready && !!configuration.messenger,
+      detail: "Read Page inbox conversations. A lead form connection does not grant Messenger access.", capabilities: ["message.read"] },
+    { key: "iphone_text", label: "iPhone texts", category: "messaging", setup: "source", available: ready,
+      detail: "Paste one selected text from Messages. Your iPhone remains private.", capabilities: [] },
   ];
 }
 
@@ -37,6 +44,7 @@ export function ownerProviderOptions(configuration: {
 export function readOwnerProviderOptions(): ConnectionProviderOption[] {
   const key = getSecretsEncryptionKey();
   return ownerProviderOptions({
+    instagram: metaChannelReady("instagram_messaging"), messenger: metaChannelReady("facebook_messenger"),
     hubspot: !!getHubSpotOAuthClient(), google: !!getGoogleOAuthClient(), microsoft: !!getMicrosoftOAuthClient(),
     secureStorage: !!key && Buffer.from(key, "base64").length === 32,
   });

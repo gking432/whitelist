@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { OWNER_PROVIDERS } from "./types.ts";
+import { WORKSPACE_PROVIDERS } from "./types.ts";
 
 // The setup wizard needs account choices only. Never serialize a mailbox or
 // customer import into the pre-discovery connection picker.
@@ -7,7 +7,7 @@ export async function readOwnerAccounts(admin: SupabaseClient, scope: { partnerI
   const { data, error } = await admin.from("integration_connections")
     .select("id,partner_id,client_id,display_name,external_account_name,status,runtime_mode,view_only:config->workspace_view_only,provider:integration_providers!inner(provider_key)")
     .eq("partner_id", scope.partnerId).eq("client_id", scope.clientId)
-    .in("provider.provider_key", [...OWNER_PROVIDERS]).in("status", ["connected", "needs_attention"])
+    .in("provider.provider_key", [...WORKSPACE_PROVIDERS]).in("status", ["connected", "needs_attention"])
     .order("created_at").limit(100);
   if (error) return null;
   return data.map(row => {

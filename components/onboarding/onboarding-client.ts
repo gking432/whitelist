@@ -44,7 +44,7 @@ export async function saveBusinessOnboarding(scopeKey: string, command: Onboardi
   } catch (error) { if (error instanceof OnboardingRequestError) throw error; throw uncertain(); }
 }
 
-const Provider = z.object({ key: z.enum(["hubspot", "google_workspace", "microsoft_365", "stripe", "generic_inbound_webhook"]), label: z.string().min(1).max(100), setup: z.enum(["oauth", "operator", "token"]), available: z.boolean() });
+const Provider = z.object({ key: z.enum(["hubspot", "google_workspace", "microsoft_365", "stripe", "generic_inbound_webhook", "instagram_messaging", "facebook_messenger", "iphone_text"]), label: z.string().min(1).max(100), setup: z.enum(["oauth", "operator", "token", "source"]), available: z.boolean() });
 const Account = z.object({ id: z.uuid(), name: z.string().max(200), provider: z.string().max(100), account: z.string().max(1000).nullable(), status: z.string().max(100), paused: z.boolean(), readOnly: z.boolean() });
 const Connections = z.object({ apps: z.array(Account).max(100), providers: z.array(Provider).max(10), canWrite: z.boolean() });
 export type WizardConnections = z.infer<typeof Connections>;

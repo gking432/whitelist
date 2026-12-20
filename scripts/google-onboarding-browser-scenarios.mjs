@@ -9,7 +9,8 @@ const questions = ["What is your business called?", "What does your business do?
 export const appChoices = [
   ["hubspot", "HubSpot"], ["google_workspace", "Gmail & Google Calendar"],
   ["microsoft_365", "Outlook & Microsoft Calendar"], ["stripe", "Stripe"],
-  ["generic_inbound_webhook", "Website intake form"],
+  ["generic_inbound_webhook", "Website intake form"], ["instagram_messaging", "Instagram business DMs"],
+  ["facebook_messenger", "Facebook Page Messenger"], ["iphone_text", "iPhone texts"],
 ];
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function classifyGuestOnboardingRequest(appUrl, requestUrl, method) {
@@ -120,7 +121,7 @@ async function assertQuestion(page, appUrl, step) {
   assert.equal(await form.locator('input:not([type="hidden"]):visible,textarea:visible,select:visible').count(), step === 3 ? appChoices.length : 1, "Only the current question's actual answer controls may be visible.");
   if (step === 3) {
     assert.equal(await form.getByRole("checkbox").count(), appChoices.length);
-    for (const [, label] of appChoices) assert.equal(await form.getByRole("checkbox", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`) }).count(), 1);
+    for (const [, label] of appChoices) assert.equal(await form.getByRole("checkbox", { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`) }).count(), 1);
   }
   assert.equal((await form.locator('[aria-label="Setup progress"]').innerText()).trim(), `About your business · Step ${step + 1} of 5`, "The five public questions must be labelled as the initial business phase, not all workspace setup.");
   assert.equal(await page.locator('input[type="email"]').count(), step === 4 ? 1 : 0, "Only the final neutral account question may request email.");

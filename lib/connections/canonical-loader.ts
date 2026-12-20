@@ -1,7 +1,7 @@
 import { googleAccountCanAct } from "./google-permissions.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { latestImportedRows, mapConnectedData, type ImportedRow } from "./records.ts";
-import { OWNER_PROVIDERS, type ConnectedApp, type ConnectedStream } from "./types.ts";
+import { WORKSPACE_PROVIDERS, type ConnectedApp, type ConnectedStream } from "./types.ts";
 import { connectedStreamHealth, type StreamHealthJob } from "./stream-health.ts";
 
 export type OwnerConnectionRow = {
@@ -34,9 +34,9 @@ export async function loadConnectedRecords(admin: SupabaseClient, scope: Scope, 
   const limit = Math.max(1, Math.min(options.recordLimit ?? 1000, 1000));
   const connectionResult: QueryResult = options.connections ? { data: options.connections, error: null } : await admin.from("integration_connections")
     .select("id,partner_id,client_id,display_name,external_account_name,external_account_id,status,runtime_mode,config,provider:integration_providers!inner(provider_key,capabilities)")
-    .eq("partner_id", scope.partnerId).eq("client_id", scope.clientId).in("provider.provider_key", [...OWNER_PROVIDERS])
+    .eq("partner_id", scope.partnerId).eq("client_id", scope.clientId).in("provider.provider_key", [...WORKSPACE_PROVIDERS])
     .order("created_at").limit(101);
-  const allConnections = list<OwnerConnectionRow>(connectionResult.data).filter((c) => (OWNER_PROVIDERS as readonly string[]).includes(connectionProvider(c)));
+  const allConnections = list<OwnerConnectionRow>(connectionResult.data).filter((c) => (WORKSPACE_PROVIDERS as readonly string[]).includes(connectionProvider(c)));
   for (const row of allConnections) if (row.partner_id !== scope.partnerId || row.client_id !== scope.clientId) throw new Error("Connected data does not belong to this workspace.");
   const connections = allConnections.slice(0, 100);
   const ids = connections.map((c) => c.id), visible = connections.filter((c) => ["connected", "needs_attention"].includes(c.status));

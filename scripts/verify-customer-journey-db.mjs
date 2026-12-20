@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { runOwnerOnboardingConcurrency } from "./owner-onboarding-concurrency.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const EXPECTED_MIGRATION = "20261220181737";
+export const EXPECTED_MIGRATION = "20261220185558";
 export const CONFIRMATION = "customer-journey-disposable";
 export const COVERAGE = [
   "rollback: reviewed context and enforceable authority",
@@ -638,6 +638,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
   await rollbackAcceptance(target, "personal-assistant-acceptance.sql", "personal_assistant_acceptance");
   await rollbackAcceptance(target, "oauth-conflict-acceptance.sql", "oauth_conflict_acceptance");
   await rollbackAcceptance(target, "customer-discovery-acceptance.sql", "customer_discovery_acceptance");
+  await rollbackAcceptance(target, "customer-channels-acceptance.sql", "customer_channels_acceptance");
   await rollbackAcceptance(target, "owner-onboarding-acceptance.sql", "owner_onboarding_acceptance");
   if (options.concurrency) { await concurrencyAcceptance(target); await firstOwnerConcurrencyAcceptance(target); await foundationLockConcurrencyAcceptance(target); await oauthSnapshotConcurrencyAcceptance(target); await runOwnerOnboardingConcurrency(target, { query, readReport, heldTransaction, isolationAssertion, literal, reportPrefix: REPORT_PREFIX }); }
   else console.log("NOT RUN: committed-fixture concurrency checks (use --concurrency on the same validated disposable target).");

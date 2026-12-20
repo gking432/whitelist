@@ -9,7 +9,7 @@ import { readConnectedData } from "@/lib/connections/data";
 import { startGooglePermissionUpgrade, startReadOnlyOAuth } from "@/lib/connections/oauth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { canWriteBusinessWorkspace } from "@/lib/business/access";
-import { OWNER_PROVIDERS } from "@/lib/connections/types";
+import { WORKSPACE_PROVIDERS } from "@/lib/connections/types";
 import { readOwnerProviderOptions } from "@/lib/connections/provider-options";
 import { prepareOwnerIntake } from "@/lib/connections/intake-setup";
 import { prepareStripeSetup } from "@/lib/connections/provider-setup";
@@ -26,7 +26,7 @@ const Input = z.discriminatedUnion("action", [
   z.object({ action: z.literal("upgrade_hubspot_permissions"), connectionId: z.uuid(), permissions: z.array(z.enum(["contact.create", "note.create"])).max(2).refine((a)=>new Set(a).size===a.length) }).strict(),
   z.object({ action: z.literal("configure_hubspot"), connectionId: z.uuid(), expectedRevision: z.string().min(1).max(100), selectedCrm: z.boolean(), actionsEnabled: z.boolean() }).strict(),
   z.object({ action: z.literal("upgrade_google_permissions"), connectionId: z.uuid(), permissions: z.array(z.enum(["calendar.write", "email.send"])).min(1).max(2).refine((items) => new Set(items).size === items.length) }).strict(),
-  z.object({ action: z.literal("connect"), provider: z.enum(OWNER_PROVIDERS).default("google_workspace"), connectionId: z.uuid().optional(), permissions: z.array(z.enum(["contact.create", "note.create"])).max(2).optional(), returnTo: z.literal("onboarding").optional() }).strict(),
+  z.object({ action: z.literal("connect"), provider: z.enum(WORKSPACE_PROVIDERS).default("google_workspace"), connectionId: z.uuid().optional(), permissions: z.array(z.enum(["contact.create", "note.create"])).max(2).optional(), returnTo: z.literal("onboarding").optional() }).strict(),
   z.object({ action: z.literal("prepare_intake"), key: z.uuid() }).strict(),
   z
     .object({
@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
         { status: 404 },
       );
     const providerKey = (conn.provider as unknown as { provider_key: string }).provider_key;
-    if (!OWNER_PROVIDERS.includes(providerKey as never) ||
+    if (!WORKSPACE_PROVIDERS.includes(providerKey as never) ||
       (["google_workspace", "microsoft_365"].includes(providerKey) && conn.config?.workspace_view_only !== true))
       return NextResponse.json({ error: "Manage this agent-enabled account through its integration settings." }, { status: 422 });
     if (input.action !== "refresh") {

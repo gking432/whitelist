@@ -141,7 +141,7 @@ export function ConnectedApps({ snapshot, showDiscovery, outcome, timeZone, sour
       setBusy(false);
     }
   }
-  const providers: ConnectionProviderOption[] = snapshot.providers ?? [{
+  const providers: ConnectionProviderOption[] = snapshot.providers?.filter(option => option.setup !== "source") ?? [{
     key: "google_workspace", label: "Google", category: "mail_calendar", setup: "oauth",
     available: snapshot.googleAvailable, detail: "Read Gmail and your primary Google calendar.", capabilities: ["Read email", "Read calendar"],
   }];
@@ -200,7 +200,7 @@ export function ConnectedApps({ snapshot, showDiscovery, outcome, timeZone, sour
   return <div ref={container} className="min-w-0 max-w-3xl">
     <h1 className="text-2xl font-medium tracking-tight">Apps &amp; connections</h1>
     <p className="mt-2 text-sm leading-7 text-slate-500">Your accounts, records and update status in one place.</p>
-    {showDiscovery && <Link className="mt-4 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800" href="/client/customers"><span>Customers</span><span>Discover customers and view profiles →</span></Link>}
+    {showDiscovery && <Link className="mt-4 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800" href="/client/customers"><span>Customers</span><span>Discover customers · Connect messages and payments →</span></Link>}
     <div className="mt-4"><OnboardingProgress current="apps" /></div>
     {sourceRunId ? <section className="mt-5 rounded-xl border border-blue-100 bg-blue-50/40 p-4 text-sm leading-6 text-slate-600" aria-label="Saved work CRM handoff"><h2 className="font-medium">Customer review from saved work</h2><p className="mt-1">Check its <Link href="/client/todo" className="underline">To-do handoff</Link>, then choose an exact HubSpot contact or review a deliberately new customer.</p><details className="mt-2 text-xs"><summary className="cursor-pointer">Work reference</summary><p className="break-all">{sourceRunId}</p></details></section> : null}
     {invalidSourceRun ? <p role="alert" className="mt-5 text-sm leading-6 text-amber-800">This work reference is invalid. Open the current handoff from To-do.</p> : null}

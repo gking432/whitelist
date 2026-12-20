@@ -158,18 +158,26 @@ export async function runOwnerOnboardingBrowserScenarios({ admin, fixture, owner
       });
       await stage(`${owner.label}: optional apps unavailable truthful and progress retained`, async () => {
         const accounts = (await scopedRead(owner, target, "/api/connections")).body; assert.equal(accounts.apps.length, 0);
-        await page.getByText("No apps connected yet.", { exact: true }).waitFor();
+        await page.getByText("No workspace apps connected yet. Check message sources below.", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Review customer sources", exact: true }).waitFor();
+        for (const provider of accounts.providers.filter(value => value.setup === "source")) {
+          if (provider.key === "iphone_text") {
+            if (provider.available) await page.getByRole("button", { name: "Add an iPhone text", exact: true }).waitFor();
+            else await page.getByText("iPhone texts need secure storage setup.", { exact: true }).waitFor();
+          } else if (provider.available) await page.getByRole("button", { name: "Connect " + provider.label, exact: true }).waitFor();
+          else await page.getByText(provider.label + " · Platform setup needed", { exact: true }).waitFor();
+        }
         for (const provider of accounts.providers.filter(value => value.setup === "oauth" && !value.available)) {
           const button = page.getByRole("button", { name: `${provider.label} Setup unavailable`, exact: true }); await button.waitFor(); assert.equal(await button.isEnabled(), false);
         }
         await assertOnboardingLayout(page); await screenshot(page, target, `onboarding-${owner.label}-optional-apps`);
         await page.goto(`${target.appUrl}/client/onboarding?connection=denied`); await atStep(page, "connections");
         await page.locator("[data-onboarding-connection-notice]").getByText("App access was not approved. You can try again or skip for now.", { exact: true }).waitFor();
-        await page.getByText("No apps connected yet.", { exact: true }).waitFor();
+        await page.getByText("No workspace apps connected yet. Check message sources below.", { exact: true }).waitFor();
         await screenshot(page, target, `onboarding-${owner.label}-connection-denied`);
         await page.goto(`${target.appUrl}/client/onboarding?connection=connected&step=done`); await atStep(page, "connections");
         await page.locator("[data-onboarding-connection-notice]").getByText("You’re back from app setup. Check the saved connection status below.", { exact: true }).waitFor();
-        await page.getByText("No apps connected yet.", { exact: true }).waitFor();
+        await page.getByText("No workspace apps connected yet. Check message sources below.", { exact: true }).waitFor();
         assert.equal((await scopedRead(owner, target, "/api/connections")).body.apps.length, 0, "An untrusted callback query cannot manufacture a saved account or advance progress.");
         await page.reload(); await atStep(page, "connections"); assert.equal((await call()).body.progress.step, "connections");
         await clickStep(page, target, scopeKey, "connections", "assistant", "Skip for now", { action: "skip", step: "connections" }, phase);

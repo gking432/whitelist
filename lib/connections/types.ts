@@ -1,11 +1,12 @@
 import type { ConnectedCustomer, ConnectedCrmDeal } from "../crm/provider-contract.ts";
-export const OWNER_PROVIDERS = ["hubspot", "google_workspace", "microsoft_365", "stripe", "generic_inbound_webhook"] as const;
+export const WORKSPACE_PROVIDERS = ["hubspot", "google_workspace", "microsoft_365", "stripe", "generic_inbound_webhook"] as const;
+export const OWNER_PROVIDERS = [...WORKSPACE_PROVIDERS, "instagram_messaging", "facebook_messenger", "iphone_text"] as const;
 export type OwnerProvider = (typeof OWNER_PROVIDERS)[number];
 export type ConnectionProviderOption = {
   key: OwnerProvider;
   label: string;
-  category: "mail_calendar" | "money" | "intake" | "crm";
-  setup: "oauth" | "operator" | "token";
+  category: "mail_calendar" | "money" | "intake" | "crm" | "messaging";
+  setup: "oauth" | "operator" | "token" | "source";
   available: boolean;
   detail: string;
   capabilities: string[];

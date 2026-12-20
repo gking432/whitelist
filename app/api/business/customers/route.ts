@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { connectionsContextDecision } from "@/lib/connections/context";
+import { channelDirectory, includeChannelHistory } from "@/lib/connections/customer-channel-service";
 import { discoveryInput, runCustomerDiscovery } from "@/lib/connections/customer-discovery";
 import { readGoogleOnboardingSessionId } from "@/lib/auth/google-onboarding";
 import { processConnectorSyncJobs } from "@/lib/integrations/connectors/sync-runner";
@@ -45,6 +46,9 @@ export async function POST(request: NextRequest) {
     }, (connectionId, jobId, identity) => processConnectorSyncJobs(1, {
       connectionId, readOnly: true, discovery: { ...scope, jobId, identity },
     }));
+    if (input.action === "profiles" && output.result) {
+      includeChannelHistory(output.result, await channelDirectory({actor:user.id,scope,session,admin}));
+    }
     return "conflict" in output ? reject(409) : NextResponse.json(output, { headers });
   } catch (error) {
     const code = (error as { code?: string })?.code;
