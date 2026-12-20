@@ -1,8 +1,20 @@
 # Application build progress
 
-Updated December 12, 2026 (America/Chicago). Resume from this file and [the parallel development brief](45-parallel-build-brief.md). Scope remains [the complete product roadmap](44-nightly-launch-roadmap.md).
+Updated December 20, 2026 (America/Chicago). Resume from this file and [the parallel development brief](45-parallel-build-brief.md). Scope remains [the complete product roadmap](44-nightly-launch-roadmap.md).
 
-## Current scoped onboarding release
+## December 20 — optional customer discovery
+
+Scoped release from `0d260e3` in `/tmp/partner-onboarding-scoped-release`. The signed-in owner's Connections question keeps real Connect and Skip controls. Choose a Google account and select Discover customers, or return through Apps → Customers (`/client/customers`). Setup requests account metadata only. A click can advance up to four already-due, read-only pages for that account with a 45-second budget for starting pages. Continue import handles remaining pages. No scheduler, new grants or hosted fixtures.
+
+Suggestions require an exact address and a two-way Gmail thread, an accepted one-to-one Calendar invitation organized by the account, or a direct email matching one authoritative customer. Names are display hints only. The owner explicitly confirms each link. With no selected HubSpot, a missing address can create a Meridian contact in a configured workspace, including the default external-only operating mode. A selected HubSpot permits only exact existing matches. The save rechecks session, owner, tenant, current source projection, destination and conflicts under locks. No contact overwrite, lead, CRM mode change, outbound job or authority change.
+
+Profiles show current matching history from confirmed accounts and directly linked CRM activity. Later imports can add evidence without another CRM write. Paused, incomplete, deleted or stale sources leave gaps. The 45-minute freshness rule, 30-day Gmail window, Calendar window of about a month either side of today, 500-item samples and 1,000-contact safety limit constrain coverage. Ambiguous addresses, opt-outs and unverified intake claims are excluded. Only explicitly returned attendees are used. No body text is displayed.
+
+Verification passed for 213 focused tests, TypeScript and changed-file ESLint. A temporary in-memory PGlite run loaded 108 migrations with local Auth/Storage stand-ins and the built-in UUID generator. It passed the nine rollback groups in `scripts/sql/customer-discovery-acceptance.sql` with zero fixtures remaining, plus a TypeScript-to-SQL review, create, replay and refreshed Gmail timeline. Adapter tests used simulated provider responses. No Docker, hosted database, remote app consent or deployment checks ran in this worktree.
+
+**Release dependency.** Supervisor owns hosted work. Before using this build, apply and verify `20261220181737_reviewed_customer_discovery.sql` on the intended target after checking the existing migration ledger. The readiness marker and isolated CI checks now expect this migration. Verify exact CI and preview, then use real owner consent to check imports, review and saved profile readback. No live Google or hosted migration success is claimed.
+
+## Previous scoped onboarding release
 
 User resumed only finishing onboarding for deployment. This release is isolated in `/tmp/partner-onboarding-scoped-release` from `4188c3db8461ab998c46fc2041baa1432a4831cd`; the original workspace, stash and newer agent/reputation/CSV/schema work are preserved. No worker, automation, dependency, migration or hosted configuration change is part of this package.
 

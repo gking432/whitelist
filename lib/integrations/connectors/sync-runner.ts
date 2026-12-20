@@ -59,6 +59,7 @@ type JobRow = ConnectorSyncJob & {
   connection_status: string;
   connection_runtime_mode: string;
   connection_external_account_id: string | null;
+  discovery?: boolean;
 };
 
 /** Preserve successful import evidence while recording only the current leased
@@ -409,6 +410,9 @@ function repositoryFor(admin: SupabaseClient, job: JobRow) {
           provider?.provider_key !== job.provider?.provider_key || (job.direction === "push" && current.runtime_mode !== "live")) {
         throw new ConnectorExecutionCancelledError();
       }
+      if (job.discovery && (provider?.provider_key !== "google_workspace" || current.external_account_id !== job.connection_external_account_id ||
+          current.config?.workspace_view_only !== true || current.runtime_mode !== "dry_run" || current.credential_status !== "configured" ||
+          current.config?.conversation_intake_enabled === true)) throw new ConnectorExecutionCancelledError();
       if (provider?.provider_key === "hubspot" && (current.config?.hubspot_owner_crm !== true || current.config?.workspace_view_only !== true ||
           !current.external_account_id || current.external_account_id !== job.connection_external_account_id)) throw new ConnectorExecutionCancelledError();
       job.connection_config = provider?.provider_key === "hubspot" ? { ...current.config, hubspot_account_id: current.external_account_id } : current.config ?? {};
@@ -427,7 +431,7 @@ function repositoryFor(admin: SupabaseClient, job: JobRow) {
         await persistOwnerImportRecord(admin, {
           partnerId: job.partner_id, clientId: job.client_id, connectionId: job.connection_id,
         }, record);
-        if (allowsActivatedGoogleInbox(job.connection_config, job.connection_runtime_mode, job.provider?.provider_key ?? ""))
+        if (!job.discovery && allowsActivatedGoogleInbox(job.connection_config, job.connection_runtime_mode, job.provider?.provider_key ?? ""))
           await enqueueWorkspaceInquiry(admin, { partnerId: job.partner_id, clientId: job.client_id, connectionId: job.connection_id,
             providerKey: job.provider?.provider_key ?? "", config: job.connection_config, runtimeMode: job.connection_runtime_mode, record });
         return;
@@ -643,7 +647,12 @@ export async function enqueueInitialConnectorSync(
   }
 }
 
-export async function processConnectorSyncJobs(limit = 20, options: { connectionId?: string; readOnly?: boolean } = {}) {
+export async function processConnectorSyncJobs(limit = 20, options: { connectionId?: string; readOnly?: boolean;
+  discovery?: { partnerId: string; clientId: string; identity: string; jobId: string };
+} = {}) {
+  const discovery = options.discovery;
+  if (discovery && (!options.readOnly || !options.connectionId || !discovery.jobId || !discovery.identity || limit !== 1))
+    throw new Error("Customer discovery needs one exact read job.");
   const admin = createSupabaseAdminClient();
   if (!admin) {
     return {
@@ -666,7 +675,7 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
     .or(`locked_at.is.null,locked_at.lt.${staleCutoff}`);
   if (options.connectionId) staleQuery = staleQuery.eq("connection_id", options.connectionId);
   if (options.readOnly) staleQuery = staleQuery.eq("connection.config->>workspace_view_only", "true");
-  const { data: stalePulls } = await staleQuery.throwOnError();
+  const { data: stalePulls } = discovery ? { data: [] } : await staleQuery.throwOnError();
 
   let recoveredPulls = 0;
   for (const stale of stalePulls ?? []) {
@@ -737,6 +746,8 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
     .limit(limit);
   if (options.connectionId) pending = pending.eq("connection_id", options.connectionId);
   if (options.readOnly) pending = pending.eq("connection.config->>workspace_view_only", "true").eq("direction", "pull");
+  if (discovery) pending = pending.eq("id", discovery.jobId).eq("partner_id", discovery.partnerId)
+    .eq("client_id", discovery.clientId).eq("operation", "sync").in("object_type", ["message", "appointment"]);
   const { data } = await pending.throwOnError();
 
   let succeeded = 0;
@@ -754,7 +765,11 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
       external_account_id?: string | null;
       provider?: { provider_key: string };
     };
+    if (discovery && (connection.provider?.provider_key !== "google_workspace" || connection.external_account_id !== discovery.identity ||
+        connection.status !== "connected" || connection.runtime_mode !== "dry_run" || connection.config?.workspace_view_only !== true ||
+        connection.config?.conversation_intake_enabled === true || raw.attempts >= raw.max_attempts)) continue;
     const job: JobRow = {
+      discovery: !!discovery,
       id: raw.id,
       direction: raw.direction,
       objectType: raw.object_type,
@@ -810,7 +825,7 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
       failed += 1;
       continue;
     }
-    const claimed = await admin
+    let claim = admin
       .from("integration_sync_jobs")
       .update({
         status: "running",
@@ -818,13 +833,21 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
         locked_by: "cron",
       })
       .eq("id", job.id)
-      .in("status", ["queued", "failed"])
-      .select("id,locked_at")
+      .in("status", ["queued", "failed"]);
+    if (discovery) claim = claim.eq("connection_id", raw.connection_id).eq("direction", "pull").eq("object_type", raw.object_type)
+      .eq("attempts", raw.attempts).lte("scheduled_for", new Date().toISOString());
+    const claimed = await claim.select("id,locked_at")
       .maybeSingle().throwOnError();
     if (!claimed.data) continue;
     const claimTime = claimed.data.locked_at as string;
     let credentials: unknown;
-    try { credentials = await readProviderCredentials<unknown>(admin, job.connection_id); }
+    try {
+      credentials = await readProviderCredentials<unknown>(admin, job.connection_id);
+      if (discovery && (!credentials || typeof credentials !== "object" ||
+          !("accountId" in credentials) || credentials.accountId !== discovery.identity)) {
+        throw new Error("The selected account changed.");
+      }
+    }
     catch {
       // One unavailable/decryption-failed account must not prevent unrelated
       // provider reads in this already bounded batch from getting a turn.

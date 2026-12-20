@@ -4,6 +4,7 @@ import { startHubSpotOAuth } from "@/lib/connections/hubspot-oauth";
 import { NextResponse, after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { connectionsContext } from "@/lib/connections/context";
+import { readOwnerAccounts } from "@/lib/connections/owner-accounts";
 import { readConnectedData } from "@/lib/connections/data";
 import { startGooglePermissionUpgrade, startReadOnlyOAuth } from "@/lib/connections/oauth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -55,7 +56,13 @@ export async function GET(request: NextRequest) {
       { error: "Data service unavailable." },
       { status: 503 },
     );
-  return NextResponse.json({ ...(await readConnectedData(admin, ctx.scope)), providers: readOwnerProviderOptions(), canWrite: canWriteBusinessWorkspace(ctx.portal.access) && !ctx.portal.access.isImpersonating }, {
+  const metadata = { providers: readOwnerProviderOptions(), canWrite: canWriteBusinessWorkspace(ctx.portal.access) && !ctx.portal.access.isImpersonating };
+  if (request.nextUrl.searchParams.get("view") === "accounts") {
+    const apps = await readOwnerAccounts(admin, ctx.scope);
+    if (!apps) return NextResponse.json({ error: "Accounts could not be checked." }, { status: 503 });
+    return NextResponse.json({ apps, ...metadata }, { headers: { "Cache-Control": "private, no-store", Vary: "Cookie, X-Workstation-Scope" } });
+  }
+  return NextResponse.json({ ...(await readConnectedData(admin, ctx.scope)), ...metadata }, {
     headers: { "Cache-Control": "private, no-store", Vary: "Cookie, X-Workstation-Scope" },
   });
 }

@@ -22,6 +22,7 @@ export default async function AppsPage({
   const sourceRunId = crmSourceRunId(params.crmRun);
   return (
     <ConnectedApps
+      showDiscovery={ctx.portal.access.role === "client_owner" && !ctx.portal.access.isImpersonating && canWriteBusinessWorkspace(ctx.portal.access)}
       timeZone={ctx.portal.client.timezone}
       snapshot={{
         ...(await readConnectedData(admin, ctx.scope)),

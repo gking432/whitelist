@@ -130,8 +130,9 @@ async function googleFetch(
   url: string,
   init: RequestInit = {},
   beforeWrite?: () => Promise<void>,
+  readToken?: string,
 ): Promise<Response> {
-  const token = await mintWorkspaceAccessToken("google_workspace", credentials);
+  const token = readToken ?? await mintWorkspaceAccessToken("google_workspace", credentials);
   await beforeWrite?.();
   const response = await fetch(url, {
     ...init,
@@ -224,12 +225,16 @@ async function readGmailMessages(
   config: Record<string,unknown>,
 ): Promise<CanonicalRecord[]> {
   const unique = [...new Map(messages.map((message) => [message.id, message])).values()];
+  if (!unique.length) return [];
+  // Keep a token local to this one account and page. Concurrent metadata
+  // reads must not all refresh the same credential independently.
+  const readToken = await mintWorkspaceAccessToken("google_workspace", credentials);
   const details = await Promise.all(unique.map(async (message) => {
     const detailParams = new URLSearchParams({ format: "metadata" });
-    for (const header of ["From","To","Subject","Date","Auto-Submitted","Precedence","List-Id","List-Unsubscribe"]) detailParams.append("metadataHeaders",header);
+    for (const header of ["From","To","Subject","Date","Cc","Reply-To","Auto-Submitted","Precedence","List-Id","List-Unsubscribe"]) detailParams.append("metadataHeaders",header);
     let response: Response;
     try {
-      response = await googleFetch(credentials, `${GMAIL}/users/me/messages/${encodeURIComponent(message.id)}?${detailParams}`, { signal: AbortSignal.timeout(15_000) });
+      response = await googleFetch(credentials, `${GMAIL}/users/me/messages/${encodeURIComponent(message.id)}?${detailParams}`, { signal: AbortSignal.timeout(15_000) }, undefined, readToken);
     } catch (error) {
       // A message can be deleted between the list/history response and hydration.
       if (error instanceof GoogleWorkspaceApiError && error.status === 404) return { id:message.id, threadId:message.threadId, deleted:true };
@@ -247,7 +252,7 @@ async function readGmailMessages(
     const labels=metadata.labelIds??[];
     const received=metadata.internalDate ? new Date(Number(metadata.internalDate)).toISOString() : null;
     if(shouldFetchInboxBody(received,config) && labels.includes("INBOX") && !labels.some(l=>["SENT","DRAFT","SPAM","TRASH"].includes(l)) && !automatedMail(headers,emailAddress(headers.from))) {
-      return await (await googleFetch(credentials,`${GMAIL}/users/me/messages/${encodeURIComponent(message.id)}?format=full`)).json() as typeof metadata;
+      return await (await googleFetch(credentials,`${GMAIL}/users/me/messages/${encodeURIComponent(message.id)}?format=full`, {}, undefined, readToken)).json() as typeof metadata;
     }
     return metadata;
   }));

@@ -1,4 +1,4 @@
-export const EXPECTED_SCHEMA_VERSION = "20261203020539_personal_assistant_connect_intent";
+export const EXPECTED_SCHEMA_VERSION = "20261220181737_reviewed_customer_discovery";
 
 export function schemaVersionIsCompatible(
   actual: string | null | undefined,

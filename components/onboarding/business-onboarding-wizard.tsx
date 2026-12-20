@@ -11,6 +11,7 @@ import { PERSONAL_ASSISTANT_LABELS, type PersonalAssistantSave, type PersonalAss
 import type { OwnerProvider } from "../../lib/connections/types.ts";
 import { assistantSelection, assistantSettings, PERSONAL_ASSISTANT_PRIVACY_NOTE } from "../personal-assistant/presentation";
 
+import { CustomerDiscovery } from "../business/customer-discovery";
 import { readScopedGuestAppIntent } from "./guest-app-intent";
 
 const quiet = "inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm text-slate-500 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-40";
@@ -177,6 +178,7 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
           {connections.providers.filter(provider => provider.setup === "oauth").map(provider => <button type="button" key={provider.key} disabled={blocked || !connections.canWrite || !provider.available} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-slate-200 px-5 py-3 text-left text-sm disabled:opacity-50" onClick={() => void connect(provider.key)}><span>{provider.label}</span><span className="text-xs text-slate-500">{provider.available ? "Connect" : "Setup unavailable"}</span></button>)}
           {connections.providers.some(provider => provider.setup === "oauth" && !provider.available) ? <p className="text-center text-xs leading-6 text-slate-500">Some apps need platform setup first. You can continue and connect them later.</p> : null}
           <p className="text-center text-xs leading-6 text-slate-500">Stripe and website forms can be added later from Apps.</p>
+          {connections.canWrite && <CustomerDiscovery embedded scopeKey={scopeKey} apps={connections.apps} disabled={blocked} />}
         </>}</div> : null}
         {step === "assistant" ? <fieldset disabled={blocked || !assistant} className="space-y-3"><legend className="sr-only">Do you use a personal assistant?</legend>{([{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] as const).map(option => <label key={option.value} className={choice}><input type="radio" name={`${id}-assistant-answer`} checked={assistantDraft.answer === option.value} onChange={() => setAssistantDraft(option.value === "no" ? { answer: "no", assistant: null, connectIntent: "unanswered" } : { answer: "yes", assistant: assistantDraft.assistant === "workstation" ? null : assistantDraft.assistant, connectIntent: assistantDraft.answer === "yes" ? assistantDraft.connectIntent ?? "unanswered" : "unanswered" })} />{option.label}</label>)}</fieldset> : null}
         {step === "assistant_choice" ? <fieldset disabled={blocked || !assistant} className="space-y-3"><legend className="sr-only">Which assistant do you use?</legend>{externalAssistants.map(value => <label key={value} className={choice}><input type="radio" name={`${id}-assistant-choice`} checked={assistantDraft.assistant === value} onChange={() => setAssistantDraft(assistantSelection(assistantDraft, value))} />{PERSONAL_ASSISTANT_LABELS[value]}</label>)}</fieldset> : null}

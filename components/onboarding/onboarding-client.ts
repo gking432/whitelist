@@ -53,7 +53,7 @@ export function onboardingConnectionNotice(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 && value.length <= 300 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 }
 export async function loadOnboardingConnections(scopeKey: string, signal?: AbortSignal, request: typeof fetch = fetch): Promise<WizardConnections> {
-  try { return Connections.parse(await call(scopeKey, "/api/connections", undefined, signal, request, 524288)); }
+  try { return Connections.parse(await call(scopeKey, "/api/connections?view=accounts", undefined, signal, request, 524288)); }
   catch (error) { if (error instanceof OnboardingRequestError) throw error; throw uncertain(); }
 }
 const Fact = z.object({ key: z.string().min(1).max(60), state: z.enum(["known", "unknown", "conflict"]), value: z.union([z.string().max(20000), z.array(z.string().max(1000)).max(30)]), reviewed: z.boolean() });
