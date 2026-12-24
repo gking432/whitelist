@@ -11,6 +11,7 @@ import { PERSONAL_ASSISTANT_LABELS, type PersonalAssistantSave, type PersonalAss
 import type { OwnerProvider } from "../../lib/connections/types.ts";
 import { assistantSelection, assistantSettings, PERSONAL_ASSISTANT_PRIVACY_NOTE } from "../personal-assistant/presentation";
 
+import { GmailReview } from "../business/gmail-review";
 import { CustomerReview } from "../business/customer-channels";
 import { readScopedGuestAppIntent } from "./guest-app-intent";
 
@@ -178,6 +179,8 @@ function WizardSession({ scopeKey, businessName, connectionNotice }: { scopeKey:
           {connections.providers.filter(provider => provider.setup === "oauth").map(provider => <button type="button" key={provider.key} disabled={blocked || !connections.canWrite || !provider.available} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border border-slate-200 px-5 py-3 text-left text-sm disabled:opacity-50" onClick={() => void connect(provider.key)}><span>{provider.label}</span><span className="text-xs text-slate-500">{provider.available ? "Connect" : "Setup unavailable"}</span></button>)}
           {connections.providers.some(provider => provider.setup === "oauth" && !provider.available) ? <p className="text-center text-xs leading-6 text-slate-500">Some apps need platform setup first. You can continue and connect them later.</p> : null}
           <p className="text-center text-xs leading-6 text-slate-500">You can add website forms later from Apps.</p>
+          {connections.canWrite && connections.apps.some(a=>a.provider==="google_workspace") &&
+            <GmailReview key={scopeKey} scope={scopeKey} disabled={blocked} />}
           {connections.canWrite && <CustomerReview providers={connections.providers} embedded scopeKey={scopeKey} apps={connections.apps} disabled={blocked} />}
         </>}</div> : null}
         {step === "assistant" ? <fieldset disabled={blocked || !assistant} className="space-y-3"><legend className="sr-only">Do you use a personal assistant?</legend>{([{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] as const).map(option => <label key={option.value} className={choice}><input type="radio" name={`${id}-assistant-answer`} checked={assistantDraft.answer === option.value} onChange={() => setAssistantDraft(option.value === "no" ? { answer: "no", assistant: null, connectIntent: "unanswered" } : { answer: "yes", assistant: assistantDraft.assistant === "workstation" ? null : assistantDraft.assistant, connectIntent: assistantDraft.answer === "yes" ? assistantDraft.connectIntent ?? "unanswered" : "unanswered" })} />{option.label}</label>)}</fieldset> : null}

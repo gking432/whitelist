@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 
 import { DailyBrief } from "@/components/business/daily-brief";
 import { loadDailyBrief } from "@/lib/business/daily-brief-data";
-import { canReadBusinessWorkspace } from "@/lib/business/access";
+import { canReadBusinessWorkspace, canWriteBusinessWorkspace } from "@/lib/business/access";
 
 import { ClientActionCenter } from "@/components/client/action-center";
 import { loadClientPortal } from "@/lib/clients/portal";
@@ -32,7 +32,9 @@ export default async function ClientPortalPage() {
   }
 
   if (canReadBusinessWorkspace(portal.access)) {
-    return <DailyBrief data={await loadDailyBrief(portal)} />;
+    const reviewScope = portal.access.role === "client_owner" && !portal.access.isImpersonating && canWriteBusinessWorkspace(portal.access)
+      ? portal.user.id + ":" + portal.client.id : undefined;
+    return <DailyBrief data={await loadDailyBrief(portal)} reviewScope={reviewScope} />;
   }
 
   if (portal.access.canViewActionCenter) {

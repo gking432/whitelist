@@ -14,6 +14,7 @@ import {
 import type { BusinessRecord, RecordKind } from "@/lib/business/types";
 import { RecordEditor } from "./record-editor";
 import { RecordDetail } from "./record-detail";
+import { GmailReview } from "./gmail-review";
 import { ConnectedDataRefresh } from "./connected-data-refresh";
 import { FocusBriefCard } from "./focus-brief-card";
 import { MorningWorkQueue, type PreviewAction } from "./morning-work-queue";
@@ -39,11 +40,13 @@ function dateLabel(date: string, today: string) {
 
 export function DailyBrief({
   data,
+  reviewScope,
   preview = false,
   onPreviewAction,
   onPreviewAppointmentChange,
 }: {
   data: DailyBriefData;
+  reviewScope?: string;
   preview?: boolean;
   onPreviewAction?: (action: PreviewAction) => void;
   onPreviewAppointmentChange?: (appointmentId: string, slot: { start_iso: string; end_iso: string }) => void;
@@ -226,7 +229,10 @@ export function DailyBrief({
 
       <h1 className="mt-5 text-[28px] font-semibold leading-tight tracking-[-0.045em] text-slate-950 sm:text-[34px]">{greeting}{data.displayName ? ", " + data.displayName : ""}.</h1>
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(300px,1fr)]">
-        <div className="order-1 min-w-0 lg:order-none"><FocusBriefCard brief={focus} upcoming={brief.upcoming} today={brief.today} timeZone={validTimeZone(data.timeZone)} /></div>
+        <div className="order-1 min-w-0 lg:order-none">
+          {!preview && reviewScope && data.connectedData?.apps.some(a=>a.provider==="google_workspace") &&
+            <GmailReview key={reviewScope} scope={reviewScope} today />}
+          <FocusBriefCard brief={focus} upcoming={brief.upcoming} today={brief.today} timeZone={validTimeZone(data.timeZone)} /></div>
         <div className="order-3 min-w-0 lg:order-none"><MorningMetricCard key={data.workspace.workspaceScopeKey} data={data} preview={preview} /></div>
         <div className={"order-2 min-w-0 lg:order-none " + (calendarExpanded ? "lg:col-span-2" : "")}><MorningWorkQueue key={data.workspace.workspaceScopeKey} approvals={inlineApprovals} appointments={data.appointments} tasks={data.tasks} canWriteTasks={data.workspace.canWrite && !preview} customers={data.connectedData?.customers ?? []} timeZone={validTimeZone(data.timeZone)} rows={queueRows} scopeKey={data.workspace.workspaceScopeKey} now={data.generatedAt} onOpenRecord={setSelectedId} moreDecisionCount={hasInlineApprovals ? Math.max(0, data.counts.approvals - inlineApprovals.length) : 0} outbound={data.outbound} preview={preview} onPreviewAction={onPreviewAction} onRescheduleAppointment={onPreviewAppointmentChange} onCalendarOpenChange={setCalendarExpanded} /></div>
         <div className="order-4 min-w-0 lg:order-none"><HandledForYouCard data={data} preview={preview} /></div>

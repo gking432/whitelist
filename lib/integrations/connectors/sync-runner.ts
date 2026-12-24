@@ -648,7 +648,8 @@ export async function enqueueInitialConnectorSync(
 }
 
 export async function processConnectorSyncJobs(limit = 20, options: { connectionId?: string; readOnly?: boolean;
-  discovery?: { partnerId: string; clientId: string; identity: string; jobId: string };
+  discovery?: { partnerId: string; clientId: string; identity: string; jobId: string;
+    gmailReview?: { ticket:string; generation:string; lease:string } };
 } = {}) {
   const discovery = options.discovery;
   if (discovery && (!options.readOnly || !options.connectionId || !discovery.jobId || !discovery.identity || limit !== 1))
@@ -748,6 +749,7 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
   if (options.readOnly) pending = pending.eq("connection.config->>workspace_view_only", "true").eq("direction", "pull");
   if (discovery) pending = pending.eq("id", discovery.jobId).eq("partner_id", discovery.partnerId)
     .eq("client_id", discovery.clientId).eq("operation", "sync").in("object_type", ["message", "appointment"]);
+  if (discovery?.gmailReview) pending = pending.eq("object_type", "message");
   const { data } = await pending.throwOnError();
 
   let succeeded = 0;
@@ -768,6 +770,13 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
     if (discovery && (connection.provider?.provider_key !== "google_workspace" || connection.external_account_id !== discovery.identity ||
         connection.status !== "connected" || connection.runtime_mode !== "dry_run" || connection.config?.workspace_view_only !== true ||
         connection.config?.conversation_intake_enabled === true || raw.attempts >= raw.max_attempts)) continue;
+    if (discovery?.gmailReview) {
+      const { data: allowed, error } = await admin.rpc("owner_gmail_review", {
+        p_command: { ...discovery.gmailReview, op: "check" },
+      });
+      if (error || allowed?.due !== raw.id || raw.object_type !== "message" ||
+          allowed.connection !== raw.connection_id || allowed.identity !== discovery.identity) continue;
+    }
     const job: JobRow = {
       discovery: !!discovery,
       id: raw.id,

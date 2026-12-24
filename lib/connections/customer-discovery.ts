@@ -44,7 +44,7 @@ type Evidence = {
   displayName?: string; direction: "received" | "sent" | "invited"; moment: Moment;
 };
 
-function mailbox(value: unknown) {
+export function mailbox(value: unknown) {
   if (typeof value !== "string" || value.length > 512 || /[\r\n\u0000-\u001f]/.test(value)) return null;
   const named = /^[^@<>;,]*<([^<>]+)>$/.exec(value.trim());
   const email = (named?.[1] ?? value).trim().toLowerCase();
@@ -52,12 +52,12 @@ function mailbox(value: unknown) {
     && z.email().safeParse(email).success ? email : null;
 }
 // Alias equivalence is for excluding ourselves only. Never use it to join customers.
-function ownIdentity(email: string) {
+export function ownIdentity(email: string) {
   const [local, domain] = email.split("@");
   const base = local.split("+")[0];
   return ["gmail.com", "googlemail.com"].includes(domain) ? base.replaceAll(".", "") + "@gmail.com" : base + "@" + domain;
 }
-function human(email: string, own: Set<string>) {
+export function human(email: string, own: Set<string>) {
   return !own.has(ownIdentity(email)) &&
     !/(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|bounce|notification|automated|newsletter|unsubscribe|marketing|calendar-notification|^alerts?([+._-]|$))/i.test(email.split("@")[0]) &&
     !/@(?:[a-z0-9-]+\.)*(?:calendar\.google\.com|groups\.google\.com|googlegroups\.com)$/i.test(email);
