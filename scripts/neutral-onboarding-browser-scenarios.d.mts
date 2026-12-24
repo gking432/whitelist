@@ -1,0 +1,25 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { BrowserCiEnvironment, OwnerBrowserTarget, readOwnerBrowserSession, verifyObservedOwnerSession } from "./verify-owner-browser.mjs";
+
+export type NeutralTarget = OwnerBrowserTarget & { inbucketUrl: string };
+export type NeutralFixture = { prefix: string; partnerId: string; packageId: string };
+export type NeutralOwner = { label: "neutral-desktop" | "neutral-phone"; email: string; name: string; marker: string; userId?: string; clientId?: string; membershipId?: string; receiptId?: string; context?: object; page?: object };
+export type NeutralRequestKind = "public_read" | "email" | "verified_auth" | "workspace_read" | "workspace_write" | "google" | "external" | "forbidden" | "invalid";
+export type NeutralReport = { version: number; status: "in_progress" | "passed" | "failed"; activeStep: string | null; checks: { key: string; status: "passed" | "failed" }[]; screenshots: string[];
+  views: Record<string, { viewport: { width: number; height: number }; network: Record<NeutralRequestKind | "pageErrors", number>; selectedProvider: "microsoft_365" | null; localBeforeIdentity: boolean; freshEmailSession: boolean; preCreateBusinessRows: number | null; preCreateReceiptRows: number | null; createdOnce: boolean; finished: boolean; sourceConnections: number }>;
+  cleanup: "not_started" | "running" | "complete" | "failed"; registeredOwners: number; googleAuthorizationProved: false; liveProviderAuthorizationProved: false; providerWrites: false; modelCalls: false; limits: string[] };
+export type NeutralObservedRequest = { url(): string; method(): string; postDataJSON(): unknown };
+export type NeutralObservedResponse = { request(): NeutralObservedRequest; status(): number; json(): Promise<unknown> };
+export type NeutralObserverPage = { on(event: "request", listener: (request: NeutralObservedRequest) => void): unknown; off(event: "request", listener: (request: NeutralObservedRequest) => void): unknown;
+  waitForResponse(predicate: (response: NeutralObservedResponse) => boolean, options: { timeout: number }): Promise<NeutralObservedResponse> };
+export function assertNeutralOnboardingTarget(target: unknown, fixture: unknown, env?: BrowserCiEnvironment): void;
+export function neutralOwnerIdentity(fixture: NeutralFixture, view: "desktop" | "phone"): NeutralOwner;
+export function classifyNeutralOnboardingRequest(target: Pick<NeutralTarget, "appUrl" | "supabaseUrl">, url: string, method: string, mode: string): NeutralRequestKind;
+export function assertNeutralEmailReceipt(status: number, body: unknown): void;
+export function observeNeutralEmailStart(page: NeutralObserverPage, target: Pick<NeutralTarget, "appUrl">, expected: { email: string; draftId: string; requestKey: string }, action: () => Promise<unknown>): Promise<void>;
+export function runNeutralOnboardingBrowserScenarios(options: { browser: { newContext(options: { viewport: { width: number; height: number }; isMobile: boolean; hasTouch: boolean; locale: string; timezoneId: string; serviceWorkers: "block" }): Promise<object> };
+  admin: SupabaseClient; fixture: NeutralFixture; target: NeutralTarget;
+  mailboxMessages(target: NeutralTarget, email: string): Promise<{ id: string }[]>; mailboxLink(target: NeutralTarget, email: string, priorIds: string[], expectedNext: "/client/onboarding"): Promise<string>;
+  readSession: typeof readOwnerBrowserSession; verifySession: typeof verifyObservedOwnerSession;
+  screenshot(page: object, target: NeutralTarget, name: string): Promise<void>; registerOwner(owner: NeutralOwner): void;
+  phase?(label: string): Promise<void>; onProgress?(report: NeutralReport): Promise<void>; env?: BrowserCiEnvironment }): Promise<NeutralReport>;

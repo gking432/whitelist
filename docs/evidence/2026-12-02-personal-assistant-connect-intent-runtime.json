@@ -1,0 +1,764 @@
+{
+  "version": 1,
+  "recordedDate": "2026-12-02",
+  "timezone": "America/Chicago",
+  "status": "isolated_and_hosted_schema_acceptance_complete_live_provider_pending",
+  "source": {
+    "repository": "gking432/whitelist",
+    "branch": "codex/v1-scenario-lab",
+    "sha": "064d7e52831e54e9a123700c2ba573da3f67479c",
+    "url": "https://github.com/gking432/whitelist/commit/064d7e52831e54e9a123700c2ba573da3f67479c",
+    "remoteHeadVerified": true,
+    "sourceHashes": {
+      "components/onboarding/business-onboarding-wizard.tsx": "be268e0222cf6733ba5c7f25fa0fd9d7327bffce4ec6a9c659e7c9afa43295ea",
+      "components/onboarding/question-screen.tsx": "277b008c9fa0ce49cc278e4d4c318d3574a4fc17593d5c2f3e2e11f641d074c6",
+      "components/personal-assistant/preferences-form.tsx": "02b9a165c83fac857639e1d577b4f08eed818e17c73f78516796608c5481cf97",
+      "components/personal-assistant/preferences-provider.tsx": "606f00e30f180b095e4ba7b68b718e7981afe25afd6314256e4cec29409d0cc8",
+      "lib/personal-assistant/preferences-contract.ts": "fc981ac72d61414331b513756e1672ee2357b39d66cf7364b7683ba01b3790a0",
+      "lib/personal-assistant/preferences-client.ts": "ca46f6d99d1841ffb5d1ded1b1e2a342816b0a2eaa3dedab18d1bea3a363812e",
+      "lib/personal-assistant/integration-contract.ts": "b0d8928ef6c8a914d45baae54e149b97552641a80029b2efed41cf31440ad865",
+      "lib/business/onboarding-contract.ts": "0d454905e227109c227e53336e9a74ff352ac14252ba7c59aed743030eaafaa1",
+      "supabase/migrations/20261203020539_personal_assistant_connect_intent.sql": "0fd2369e7196fd6597abf03a5c04543ab4040f03c343444e2e2a15c5a3146e7d",
+      "scripts/personal-assistant-browser-scenarios.mjs": "fb85e8ebd0c9e8109130f7bc07caa09f1a985b8173d101b31a88dbd762f312eb",
+      "scripts/verify-owner-browser.mjs": "a7008808bc4ff6c26a7513cf0ee6e0f82341f18a00ed2bb9a6638887616cdbb2",
+      "scripts/sql/personal-assistant-acceptance.sql": "b062c4ad39e50d234a4e3e9360617fb822c1cafb2701bfdff30e5f714fef96f2"
+    }
+  },
+  "ci": {
+    "runId": 47025351535,
+    "event": "push",
+    "url": "https://github.com/gking432/whitelist/actions/runs/47025351535",
+    "allNineGatesPassed": true,
+    "jobs": [
+      {
+        "id": 143976772229,
+        "name": "application",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772515,
+        "name": "desktop (macos)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772561,
+        "name": "database",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772604,
+        "name": "desktop (windows)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772686,
+        "name": "service-runtime",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772714,
+        "name": "containers (connector-worker, deploy/connector-worker.Dockerfile)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772731,
+        "name": "containers (voice, services/voice-stream/Dockerfile)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772760,
+        "name": "containers (jobs, deploy/jobs.Dockerfile)",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 143976772920,
+        "name": "containers (web, Dockerfile)",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "tests": {
+      "passed": 1056,
+      "failed": 0
+    },
+    "typecheck": "passed",
+    "lint": "passed",
+    "productionBuild": "passed",
+    "database": {
+      "reviewedMigrations": 107,
+      "expectedSchema": "20261203020539_personal_assistant_connect_intent",
+      "rollbackGroups": 103,
+      "groupCounts": [
+        {
+          "name": "acceptance",
+          "count": 17
+        },
+        {
+          "name": "google_calendar_acceptance",
+          "count": 9
+        },
+        {
+          "name": "money_followup_acceptance",
+          "count": 9
+        },
+        {
+          "name": "hubspot_oauth_acceptance",
+          "count": 11
+        },
+        {
+          "name": "first_owner_acceptance",
+          "count": 9
+        },
+        {
+          "name": "owner_workspace_acceptance",
+          "count": 8
+        },
+        {
+          "name": "owner_foundation_conflict_acceptance",
+          "count": 9
+        },
+        {
+          "name": "personal_assistant_acceptance",
+          "count": 12
+        },
+        {
+          "name": "oauth_conflict_acceptance",
+          "count": 8
+        },
+        {
+          "name": "owner_onboarding_acceptance",
+          "count": 11
+        }
+      ],
+      "actualTwoSessionCases": 18,
+      "caseGroups": [
+        {
+          "count": 6,
+          "kind": "original workflow races"
+        },
+        {
+          "count": 2,
+          "kind": "first owner signup"
+        },
+        {
+          "count": 1,
+          "kind": "workspace preference CAS"
+        },
+        {
+          "count": 1,
+          "kind": "private assistant CAS with legacy request omission"
+        },
+        {
+          "count": 3,
+          "kind": "authority and approval locks"
+        },
+        {
+          "count": 1,
+          "kind": "OAuth snapshot race"
+        },
+        {
+          "count": 4,
+          "kind": "onboarding scope and full-profile contention"
+        }
+      ]
+    },
+    "security": "passed",
+    "restore": {
+      "tables": 104,
+      "rowCountsRlsFunctionsMatch": true
+    },
+    "release": {
+      "verified": true,
+      "externalWrite": "dry_run_preview"
+    },
+    "native": {
+      "verified": true,
+      "externalActions": 0
+    },
+    "stackStop": "passed"
+  },
+  "artifact": {
+    "runId": 47025351535,
+    "id": 15681498440,
+    "url": "https://github.com/gking432/whitelist/actions/runs/47025351535/artifacts/15681498440",
+    "directory": "/tmp/partner-assistant-47025351535/artifacts",
+    "zipSha256": "f1c2bc346d6d2fbef5bf8b0e4d946bd70e0ea71d9c8cf471763b302bced11823",
+    "githubDigestMatched": true,
+    "pngCount": 97
+  },
+  "visualReview": {
+    "sourceSha": "064d7e52831e54e9a123700c2ba573da3f67479c",
+    "runId": 47025358148,
+    "event": "pull_request",
+    "databaseJobId": 143976794394,
+    "artifactId": 15682200299,
+    "directory": "/tmp/partner-assistant-47025358148/artifacts",
+    "zipSha256": "c4493a7b4400d621dbef4a5c391b8d35fc241c7628d8636a36d79cebdbb0fce4",
+    "githubDigestMatched": true,
+    "sameProductSourceAsAllNineGateRun": true,
+    "pngsIndividuallyViewed": 97,
+    "assignments": {
+      "coordinator": [
+        "desktop-empty-today.png",
+        "desktop-personal-assistant-launcher.png",
+        "desktop-revoked-access.png",
+        "desktop-workspace-after.png",
+        "google-guest-desktop-back-refresh.png",
+        "google-guest-desktop-name-filled.png",
+        "google-guest-phone-back-refresh.png",
+        "google-guest-phone-name-filled.png",
+        "google-handoff-desktop-changed-key-denied.png",
+        "google-handoff-phone-existing-workspace.png",
+        "onboarding-desktop-finished.png",
+        "onboarding-desktop-optional-apps.png",
+        "onboarding-phone-finished.png",
+        "onboarding-phone-optional-apps.png",
+        "phone-personal-assistant-connect-question.png",
+        "phone-personal-assistant-onboarding.png",
+        "phone-source-apps.png",
+        "phone-workspace-after.png",
+        "public-desktop-apps.png",
+        "public-desktop-manager.png",
+        "public-desktop-sample-followups.png",
+        "public-phone-apps.png",
+        "public-phone-manager.png",
+        "public-phone-root.png",
+        "public-phone-todo.png"
+      ],
+      "execution_controls": [
+        "desktop-filled-create-form.png",
+        "desktop-personal-assistant-no-choice.png",
+        "desktop-source-apps-collapsed.png",
+        "desktop-workspace-before.png",
+        "google-guest-desktop-blank-validation.png",
+        "google-guest-desktop-name.png",
+        "google-guest-phone-blank-validation.png",
+        "google-guest-phone-name.png",
+        "google-handoff-desktop-existing-workspace.png",
+        "google-handoff-phone-saved-description.png",
+        "onboarding-desktop-first-description.png",
+        "onboarding-desktop-required-answer.png",
+        "onboarding-phone-first-description.png",
+        "onboarding-phone-required-answer.png",
+        "phone-personal-assistant-launcher.png",
+        "phone-personal-assistant-ours-status.png",
+        "phone-source-money.png",
+        "phone-workspace-before.png",
+        "public-desktop-calendar.png",
+        "public-desktop-messages.png",
+        "public-desktop-setup-questions.png",
+        "public-phone-calendar.png",
+        "public-phone-messages.png",
+        "public-phone-sample-followups.png"
+      ],
+      "business_evidence": [
+        "desktop-personal-assistant-connect-question.png",
+        "desktop-personal-assistant-onboarding.png",
+        "desktop-source-apps.png",
+        "desktop-workspace-preferences-open.png",
+        "google-guest-desktop-description-filled.png",
+        "google-guest-desktop-timezone-filled.png",
+        "google-guest-phone-description-filled.png",
+        "google-guest-phone-timezone-filled.png",
+        "google-handoff-desktop-saved-description.png",
+        "onboarding-desktop-connection-denied.png",
+        "onboarding-desktop-first-name.png",
+        "onboarding-phone-connection-denied.png",
+        "onboarding-phone-first-name.png",
+        "phone-empty-today.png",
+        "phone-personal-assistant-money-readable.png",
+        "phone-relogin-persisted.png",
+        "phone-switched-account.png",
+        "phone-workspace-preferences-open.png",
+        "public-desktop-client.png",
+        "public-desktop-money.png",
+        "public-desktop-today.png",
+        "public-phone-client.png",
+        "public-phone-money.png",
+        "public-phone-setup-questions.png"
+      ],
+      "owner_experience": [
+        "desktop-personal-assistant-connect-request-saved.png",
+        "desktop-personal-assistant-ours-status.png",
+        "desktop-source-money.png",
+        "desktop-workspace-urgent.png",
+        "google-guest-desktop-google-unavailable.png",
+        "google-guest-desktop-timezone-invalid.png",
+        "google-guest-phone-google-unavailable.png",
+        "google-guest-phone-timezone-invalid.png",
+        "google-handoff-phone-changed-key-denied.png",
+        "onboarding-desktop-description.png",
+        "onboarding-desktop-known-facts.png",
+        "onboarding-phone-description.png",
+        "onboarding-phone-known-facts.png",
+        "phone-filled-create-form.png",
+        "phone-personal-assistant-no-choice.png",
+        "phone-source-apps-collapsed.png",
+        "phone-switched-revoked-access.png",
+        "phone-workspace-urgent.png",
+        "public-desktop-login.png",
+        "public-desktop-root.png",
+        "public-desktop-todo.png",
+        "public-phone-login.png",
+        "public-phone-more-navigation.png",
+        "public-phone-today.png"
+      ]
+    },
+    "confirmedAssistantOnboardingBlockers": [],
+    "captureCaveat": "Some long public-phone full-page captures retain scroll/focus and paint the sticky navigation and focused Skip link over earlier content. The images alone do not establish a persistent viewport obstruction. Supervisor live viewport review is separate.",
+    "pullRequestMacStatusAtReview": "queued; all other jobs including database passed; not claimed as an all-nine passed PR"
+  },
+  "catalog": [
+    {
+      "kind": "personal_assistant_catalog",
+      "table": {
+        "name": "owner_personal_assistant_preferences",
+        "owner": "postgres",
+        "rls": true,
+        "policies": 0,
+        "anonRead": false,
+        "authenticatedRead": false,
+        "authenticatedWrite": false,
+        "serviceReadWrite": true
+      },
+      "functions": [
+        {
+          "signature": "get_owner_personal_assistant(uuid)",
+          "owner": "postgres",
+          "securityDefiner": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "anonExecute": false,
+          "authenticatedExecute": true,
+          "serviceExecute": true
+        },
+        {
+          "signature": "owner_onboarding.personal_assistant(uuid)",
+          "owner": "postgres",
+          "securityDefiner": true,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "anonExecute": false,
+          "authenticatedExecute": true,
+          "serviceExecute": true
+        },
+        {
+          "signature": "owner_onboarding.save_personal_assistant(uuid,uuid,bigint,jsonb)",
+          "owner": "postgres",
+          "securityDefiner": true,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "anonExecute": false,
+          "authenticatedExecute": true,
+          "serviceExecute": true
+        },
+        {
+          "signature": "save_owner_personal_assistant(uuid,uuid,bigint,jsonb)",
+          "owner": "postgres",
+          "securityDefiner": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "anonExecute": false,
+          "authenticatedExecute": true,
+          "serviceExecute": true
+        }
+      ]
+    },
+    {
+      "kind": "owner_onboarding_catalog",
+      "table": {
+        "rls": true,
+        "name": "owner_onboarding_progress",
+        "owner": "postgres",
+        "anonRead": false,
+        "policies": 0,
+        "serviceReadWrite": true,
+        "authenticatedRead": false,
+        "authenticatedWrite": false
+      },
+      "functions": [
+        {
+          "owner": "postgres",
+          "signature": "get_business_profile_snapshot(uuid,uuid)",
+          "anonExecute": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "serviceExecute": true,
+          "securityDefiner": false,
+          "authenticatedExecute": false
+        },
+        {
+          "owner": "postgres",
+          "signature": "get_owner_onboarding(uuid)",
+          "anonExecute": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "serviceExecute": true,
+          "securityDefiner": false,
+          "authenticatedExecute": true
+        },
+        {
+          "owner": "postgres",
+          "signature": "owner_onboarding.lock_profile_actor(uuid)",
+          "anonExecute": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "serviceExecute": true,
+          "securityDefiner": true,
+          "authenticatedExecute": false
+        },
+        {
+          "owner": "postgres",
+          "signature": "owner_onboarding.onboarding_snapshot(uuid)",
+          "anonExecute": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "serviceExecute": true,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        {
+          "owner": "postgres",
+          "signature": "owner_onboarding.save_onboarding(uuid,uuid,bigint,jsonb)",
+          "anonExecute": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "serviceExecute": true,
+          "securityDefiner": true,
+          "authenticatedExecute": true
+        },
+        {
+          "owner": "postgres",
+          "signature": "save_business_profile(uuid,uuid,uuid,uuid,text,jsonb)",
+          "anonExecute": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "serviceExecute": true,
+          "securityDefiner": false,
+          "authenticatedExecute": false
+        },
+        {
+          "owner": "postgres",
+          "signature": "save_owner_onboarding(uuid,uuid,bigint,jsonb)",
+          "anonExecute": false,
+          "configuration": [
+            "search_path=\"\""
+          ],
+          "publicExecute": false,
+          "serviceExecute": true,
+          "securityDefiner": false,
+          "authenticatedExecute": true
+        }
+      ]
+    }
+  ],
+  "browser": {
+    "status": "passed",
+    "listedGroups": 128,
+    "groupCounts": {
+      "ownerUi": 24,
+      "foundationHttp": 16,
+      "personalAssistant": 14,
+      "publicReview": 25,
+      "oauthConflictHttp": 7,
+      "ownerOnboarding": 16,
+      "googleGuestOnboarding": 14,
+      "googleWorkspaceHandoff": 12
+    },
+    "initialHandoffRecoveries": [
+      {
+        "view": "desktop",
+        "status": "passed",
+        "savedDescriptionPreserved": true,
+        "knowledgeUnchangedByHandoff": true,
+        "handoffProgressWrites": 0,
+        "privateNextSynchronized": true,
+        "authSessionInjected": false,
+        "googleConsentProved": false
+      },
+      {
+        "view": "phone",
+        "status": "passed",
+        "savedDescriptionPreserved": true,
+        "knowledgeUnchangedByHandoff": true,
+        "handoffProgressWrites": 0,
+        "privateNextSynchronized": true,
+        "authSessionInjected": false,
+        "googleConsentProved": false
+      }
+    ],
+    "totalIncludingRecoveries": 130,
+    "firstOwnerExplicitSubmit": [
+      {
+        "view": "desktop",
+        "preFinalBusinessRows": 0,
+        "preFinalReceiptRows": 0,
+        "createdOnce": true,
+        "realUserSession": true
+      },
+      {
+        "view": "phone",
+        "preFinalBusinessRows": 0,
+        "preFinalReceiptRows": 0,
+        "createdOnce": true,
+        "realUserSession": true
+      }
+    ],
+    "assistantChecks": [
+      "desktop: optional scoped preference without setup effects",
+      "desktop: skip save reload and explicit assistant choices",
+      "desktop: actual compare-and-swap exact replay and stale tab denial",
+      "desktop: private table and private schema unavailable to browser JWT",
+      "desktop: viewer and revoked membership cannot read or save",
+      "desktop: explicit final choice retained for re-login",
+      "phone: optional scoped preference without setup effects",
+      "phone: skip save reload and explicit assistant choices",
+      "phone: actual compare-and-swap exact replay and stale tab denial",
+      "phone: private table and private schema unavailable to browser JWT",
+      "phone: viewer and revoked membership cannot read or save",
+      "phone: explicit final choice retained for re-login",
+      "shared business membership keeps each actor's private choice separate",
+      "preferences leave authority connections queues and model accounting unchanged"
+    ],
+    "assistantFlags": {
+      "version": 1,
+      "status": "passed",
+      "activeStep": null,
+      "fixtureCleanup": "complete",
+      "retainedPreferencesForRelogin": true,
+      "modelCalls": false,
+      "providerWrites": false,
+      "legacyPreferenceCompatibility": true,
+      "connectIntentDoesNotGrantAccess": true,
+      "desktopOnboardingEditUnobscured": true,
+      "phoneContentClearance": true,
+      "phoneMoneyUnobscured": true,
+      "phoneTabScrollReset": true
+    },
+    "cleanupStatus": "complete",
+    "remainingFixtures": 0,
+    "cleanupErrors": [],
+    "diagnostics": [],
+    "failurePhase": null,
+    "googleConsentProved": false,
+    "googleCodeExchangeProved": false
+  },
+  "sourceFixtures": {
+    "desktop": {
+      "counts": {
+        "canonical": 9,
+        "messages": 1,
+        "appointments": 1,
+        "customers": 2,
+        "invoices": 1,
+        "payments": 1,
+        "intake": 1
+      },
+      "executedJobs": {
+        "google_workspace": 4,
+        "hubspot": 25,
+        "stripe": 4
+      },
+      "proof": {
+        "actualQueue": true,
+        "actualCanonicalRpc": true,
+        "ownerManagerSourcesMatch": true,
+        "providerTransportFixtures": true,
+        "externalNetworkRequests": 0,
+        "liveOAuth": false,
+        "liveProviderWrites": false,
+        "teamPaused": true,
+        "sandboxPreserved": true,
+        "paginationArchiveUpdateConflictRecoveryPause": true
+      }
+    },
+    "phone": {
+      "counts": {
+        "canonical": 9,
+        "messages": 1,
+        "appointments": 1,
+        "customers": 2,
+        "invoices": 1,
+        "payments": 1,
+        "intake": 1
+      },
+      "executedJobs": {
+        "google_workspace": 4,
+        "hubspot": 25,
+        "stripe": 4
+      },
+      "proof": {
+        "actualQueue": true,
+        "actualCanonicalRpc": true,
+        "ownerManagerSourcesMatch": true,
+        "providerTransportFixtures": true,
+        "externalNetworkRequests": 0,
+        "liveOAuth": false,
+        "liveProviderWrites": false,
+        "teamPaused": true,
+        "sandboxPreserved": true,
+        "paginationArchiveUpdateConflictRecoveryPause": true
+      }
+    }
+  },
+  "preservedFailedRuns": [
+    {
+      "sourceSha": "269fd78e4774fdd74752fc7e8acf9db8abc39e74",
+      "runId": 46320574531,
+      "artifactId": 15334076345,
+      "zipSha256": "483f9a899def54d0b606ea4d69546b6c7b2db4658d0919d8734a3fa538ab001b",
+      "failure": "Obsolete empty public preview assertion;106 migrations/100 rollback groups/18 races passed."
+    },
+    {
+      "sourceSha": "345f183a445d7dcdba4c8a29002f8e96ff011280",
+      "runId": 47018874666,
+      "failure": "SQL fixture left authenticated role active; administrative portal disable matched no row. Fixture role/reset/readback fixed; production authorization unchanged."
+    },
+    {
+      "sourceSha": "3ab826d4710dbbc46a407f6ddd0ce30b36214c51",
+      "runId": 47019801702,
+      "artifactId": 15678593262,
+      "zipSha256": "81a45612a66878f3f7c8cb50be31dbbb7f6f697cc9df1b298c602055bad75172",
+      "failure": "Public Apps harness incorrectly assumed four example sources; replaced with exact semantic assertions for the three declared examples."
+    },
+    {
+      "sourceSha": "5b6c800e47947943f8bf9e399364ad5b3d8bad7b",
+      "runId": 47021522662,
+      "artifactId": 15680280547,
+      "zipSha256": "4c601e16367aed3235772093737e96761a347085cd5620b72980008978be62aa",
+      "failure": "A continuation click became a native form submit after React changed button type; fixed by cancelling before advancing and requiring explicit-final zero-before/one-after proof."
+    },
+    {
+      "sourceSha": "778884c697d851d95d5b1da0387b7b88c52f1b46",
+      "runId": 47023037162,
+      "artifactId": 15679429408,
+      "zipSha256": "4db1af29e2b9aa6674e61a74ddfdb00b9ac535e4912fab170a9dae44e6e8d07e",
+      "failure": "A delayed scoped question read erased a newly chosen connection intent. Current-read readiness/invalidation and four delayed-read regressions fix it; no retry or force-click waiver."
+    }
+  ],
+  "localEvidence": {
+    "combinedTests": 1056,
+    "focusedQuestionAndContractTests": 37,
+    "applicationScopedTypecheck": "passed; temporary config excludes only separate untracked sites project",
+    "applicationScopedLint": "passed; CLI excludes separate untracked sites project",
+    "cleanCiFullTypecheckLintBuild": "passed",
+    "localBuildServerDockerDependencyInstall": false
+  },
+  "preservedUnrelated": {
+    "roadmapSha256": "3258855b9d2736a522ca0ecb0cac7ef04c7aee60501038d67c9a8a832099344f",
+    "untrackedDirectories": [
+      "gtm/",
+      "output/",
+      "sites/"
+    ],
+    "parkedStashNotApplied": "d380694ff934312e973c2e53b654253f6de573ac"
+  },
+  "supervisorReported": {
+    "reportedDate": "2026-12-02",
+    "verifiedBy": "authorized supervising chat; builder made no hosted writes",
+    "hostedMigration": {
+      "projectId": "memyvqqlosoeqnpgxfvq",
+      "appliedAtUtc": "2026-12-03T03:21:44Z",
+      "sourceVersion": "20261203020539",
+      "name": "personal_assistant_connect_intent",
+      "sqlSha256": "0fd2369e7196fd6597abf03a5c04543ab4040f03c343444e2e2a15c5a3146e7d",
+      "registryAlignment": {
+        "apiGeneratedVersion": "20261203032144",
+        "alignedVersion": "20261203020539",
+        "rowsChanged": 1,
+        "guards": "exact stored SQL/name/count/schema and no target collision"
+      },
+      "migrationCount": 107,
+      "allVersionIdentifiersMatchSource": true,
+      "actualFunctionBodiesMatchSource": 3,
+      "functionOwnerAclAndEmptySearchPathUnchanged": true,
+      "bothPrivateTables": {
+        "rls": true,
+        "anonCrud": false,
+        "authenticatedCrud": false,
+        "serviceCrud": true
+      },
+      "unchangedFullRowFingerprints": [
+        "auth.users",
+        "auth.identities",
+        "memberships",
+        "client_businesses",
+        "business_workspace_profiles",
+        "client_knowledge_profiles",
+        "agent_team_settings"
+      ],
+      "preferenceRows": 0,
+      "progressRows": 0,
+      "ownerAnswersWritten": false,
+      "hostedFixturesWritten": false,
+      "securityAdvisorBaseline": "unchanged; existing warnings retained; no new grants"
+    },
+    "affectedObjectSnapshots": {
+      "directory": ".vercel/assistant-connect-intent",
+      "permissions": "0600; ignored private files",
+      "fullDatabaseBackupOrRestoreClaimed": false,
+      "sha256": {
+        "preflight.json": "d571c4bce63701ffdd131f367ab419123e00a65abc8a1dc9ff46c43e476015b7",
+        "preapply.json": "881c63b57bc70ac190b10bad2204ea82a4c07458261421cc355a7883183fb13f",
+        "postflight.json": "c8722b527104c987195d02a5e0fef8d43b22050df14250fe7d60eee85632d9a7"
+      }
+    },
+    "deployment": {
+      "sourceSha": "064d7e52831e54e9a123700c2ba573da3f67479c",
+      "id": "dpl_CrHR1fcGMfFy4fgGeSHMPrzzSQaw",
+      "state": "READY",
+      "protectedHealth": {
+        "checkedAtUtc": "2026-12-03T03:22:43Z",
+        "httpStatus": 200,
+        "database": "ready",
+        "schema": "ready",
+        "actualVersion": "20261203020539_personal_assistant_connect_intent",
+        "expectedVersion": "20261203020539_personal_assistant_connect_intent",
+        "jobs": "release_unavailable; no heartbeat",
+        "connectorWorker": "release_unavailable; no heartbeat"
+      }
+    },
+    "adminAccess": "initial query timeouts recovered before the scoped upgrade"
+  },
+  "limits": [
+    "Saving intent is not OAuth consent, a grant, connected status, data sharing or authority.",
+    "No assistant connector, conversation, welcome transport, provider/model/billing operation, personal-tab feature or business-agent command is implemented here.",
+    "Read-only future contract requires independently verified identity, explicit selected data scope and source-backed freshness/receipts; personal mail/to-dos stay private by default.",
+    "Real owner Google consent, unattended live sync, genuine assistant connection and native-device acceptance remain distinct gates.",
+    "The current priority queue does not implement manual module-order precedence; saved settings do not override urgency.",
+    "No local Docker/Colima environment was recreated; no hosted fixtures or migration execution by the builder."
+  ],
+  "continuation": [
+    "Verify the exact final remote evidence-only checkpoint CI, report to the authorized supervising chat, then stop.",
+    "Real owner Google consent/readback, unattended worker health, real assistant identity/grants/conversation and native-device proof remain separate live gates.",
+    "Do not reopen Twilio/model/provider/personal-feature work or apply the parked stash without fresh owner authorization."
+  ]
+}
