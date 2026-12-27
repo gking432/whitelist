@@ -1,5 +1,6 @@
 "use client";
 
+import { ReplySetup, ReplyEditor } from "./gmail-replies";
 import { useEffect, useRef, useState } from "react";
 import type { GmailCard, GmailCommand } from "../../lib/agents/gmail-review";
 
@@ -103,9 +104,13 @@ export function GmailReview({
     const controller = new AbortController();
     current.current = controller;
     setBusy(
-      command.op === "enable" || command.op === "refresh"
-        ? "Checking the selected Gmail account…"
-        : "Saving your choice…",
+      command.op === "approve_send"
+        ? "Checking the latest Gmail thread and sending your approved reply…"
+        : command.op === "start_replies" || command.op === "retry_reply"
+          ? "Preparing your drafts…"
+          : command.op === "enable" || command.op === "refresh"
+            ? "Checking the selected Gmail account…"
+            : "Saving your choice…",
     );
     setError("");
     setNotice("");
@@ -136,9 +141,11 @@ export function GmailReview({
       if (controller.signal.aborted) return;
       setCards([]);
       setError(
-        status === 409
-          ? "The account or message changed. Reload before deciding."
-          : "Couldn’t confirm the result. Reload to check your permissions and the last review.",
+        command.op === "approve_send"
+          ? "Delivery could not be confirmed. Reload to check the receipt and Gmail Sent before replying. The thread, account or permissions may have changed."
+          : status === 409
+            ? "The account or message changed. Reload before deciding."
+            : "Couldn’t confirm the result. Reload to check your permissions and the last review.",
       );
     } finally {
       if (!controller.signal.aborted) {
@@ -177,7 +184,7 @@ export function GmailReview({
       {!!cards.length && (
         <p>
           Rules check up to 100 direct emails from the past week for quote, appointment and service requests. Only
-          fresh imports count. No replies, bookings or contacts are created.
+          fresh imports count. Drafting is optional. Sending always needs your approval.
         </p>
       )}
       {cards.map((card) => {
@@ -189,6 +196,7 @@ export function GmailReview({
           <fieldset key={connection} disabled={disabled || !!busy} className="min-w-0 space-y-2 border-t pt-3">
             <legend className="float-left w-full break-all font-medium text-slate-950">{card.account}</legend>
             <div className="clear-both" />
+            <ReplySetup card={card} change={change} />
             {!card.eligible ? (
               <p>Review unavailable. Check this account’s read access and pause status in Apps.</p>
             ) : card.observe ? (
@@ -245,7 +253,20 @@ export function GmailReview({
                     <p className="break-all text-xs">
                       {task.sender} · {time(task.at)}
                     </p>
-                    <p>{task.step}</p>
+                    {today && task.reply ? (
+                      <ReplyEditor
+                        key={task.reply.proof + task.reply.status}
+                        task={task}
+                        card={card}
+                        change={change}
+                      />
+                    ) : task.reply ? (
+                      <a href="/client" className="block underline">
+                        Review replies on Today
+                      </a>
+                    ) : (
+                      <p>{task.step}</p>
+                    )}
                     <a
                       href={task.url}
                       target="_blank"

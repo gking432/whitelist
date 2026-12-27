@@ -11,11 +11,11 @@ const fail = (status: number) =>
 export async function POST(request: NextRequest) {
   try {
     if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return fail(415);
-    if (Number(request.headers.get("content-length")) > 1024) return fail(413);
+    if (Number(request.headers.get("content-length")) > 16384) return fail(413);
     const owner = await ownerContext(request);
     if (!owner) return fail(403);
     const text = await request.text();
-    if (Buffer.byteLength(text) > 1024) return fail(413);
+    if (Buffer.byteLength(text) > 16384) return fail(413);
     let input;
     try {
       input = gmailReviewInput.parse(JSON.parse(text));

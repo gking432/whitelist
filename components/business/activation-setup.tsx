@@ -223,7 +223,7 @@ export function ActivationSetup({
           My approvals <ArrowRight className="size-4" />
         </Link>
       </header>
-      <p className="rounded-xl border p-4 text-sm leading-6">Review your <Link href="/client/onboarding" className="font-medium underline">business facts and channel authority</Link> before enabling customer work. Account access and action permission are checked separately.</p>
+      <p className="rounded-xl border p-4 text-sm leading-6">Review your <Link href="/client/onboarding/details" className="font-medium underline">business facts and channel authority</Link> before enabling customer work. Account access and action permission are checked separately.</p>
       {notice ? (
         <p
           role={error ? "alert" : "status"}

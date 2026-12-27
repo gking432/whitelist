@@ -60,6 +60,7 @@ type JobRow = ConnectorSyncJob & {
   connection_runtime_mode: string;
   connection_external_account_id: string | null;
   discovery?: boolean;
+  gmailLease?: {ticket:string; generation:string; lease:string};
 };
 
 /** Preserve successful import evidence while recording only the current leased
@@ -411,12 +412,19 @@ function repositoryFor(admin: SupabaseClient, job: JobRow) {
         throw new ConnectorExecutionCancelledError();
       }
       if (job.discovery && (provider?.provider_key !== "google_workspace" || current.external_account_id !== job.connection_external_account_id ||
-          current.config?.workspace_view_only !== true || current.runtime_mode !== "dry_run" || current.credential_status !== "configured" ||
-          current.config?.conversation_intake_enabled === true)) throw new ConnectorExecutionCancelledError();
+          current.config?.workspace_view_only !== true || current.credential_status !== "configured" ||
+          (!job.gmailLease && (current.runtime_mode !== "dry_run" || current.config?.conversation_intake_enabled === true)))) throw new ConnectorExecutionCancelledError();
       if (provider?.provider_key === "hubspot" && (current.config?.hubspot_owner_crm !== true || current.config?.workspace_view_only !== true ||
           !current.external_account_id || current.external_account_id !== job.connection_external_account_id)) throw new ConnectorExecutionCancelledError();
       job.connection_config = provider?.provider_key === "hubspot" ? { ...current.config, hubspot_account_id: current.external_account_id } : current.config ?? {};
       job.connection_runtime_mode = current.runtime_mode;
+      if (job.gmailLease) {
+        const { data, error } = await admin.rpc("owner_gmail_review",{p_command:{...job.gmailLease,op:"check"}});
+        if (error || data?.connection !== job.connection_id || data?.identity !== current.external_account_id ||
+          job.objectType !== "message" || job.direction !== "pull") throw new ConnectorExecutionCancelledError();
+        // Review runs only the metadata importer even on the independently activated account.
+        job.connection_config = {...job.connection_config, conversation_intake_enabled:false};
+      }
       context.config = job.connection_config;
       if (!allowsConnectorWork(context.config, job.direction, job.objectType, provider?.provider_key)) throw new ConnectorExecutionCancelledError();
       if (provider?.provider_key === "stripe" && !["invoice", "payment"].includes(job.objectType))
@@ -768,8 +776,8 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
       provider?: { provider_key: string };
     };
     if (discovery && (connection.provider?.provider_key !== "google_workspace" || connection.external_account_id !== discovery.identity ||
-        connection.status !== "connected" || connection.runtime_mode !== "dry_run" || connection.config?.workspace_view_only !== true ||
-        connection.config?.conversation_intake_enabled === true || raw.attempts >= raw.max_attempts)) continue;
+        connection.status !== "connected" || connection.config?.workspace_view_only !== true ||
+        (!discovery.gmailReview && (connection.runtime_mode !== "dry_run" || connection.config?.conversation_intake_enabled === true)) || raw.attempts >= raw.max_attempts)) continue;
     if (discovery?.gmailReview) {
       const { data: allowed, error } = await admin.rpc("owner_gmail_review", {
         p_command: { ...discovery.gmailReview, op: "check" },
@@ -779,6 +787,7 @@ export async function processConnectorSyncJobs(limit = 20, options: { connection
     }
     const job: JobRow = {
       discovery: !!discovery,
+      gmailLease: discovery?.gmailReview,
       id: raw.id,
       direction: raw.direction,
       objectType: raw.object_type,

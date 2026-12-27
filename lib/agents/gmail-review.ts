@@ -6,6 +6,27 @@ const change = { connection: z.uuid(), guard: hash };
 export const gmailReviewInput = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list") }).strict(),
   z.object({ op: z.enum(["observe", "enable", "disable", "refresh"]), ...change }).strict(),
+  z.object({ op: z.enum(["start_replies", "stop_replies"]), ...change }).strict(),
+  z
+    .object({ op: z.literal("retry_reply"), ...change, source: z.uuid(), version: hash, id: z.uuid().optional() })
+    .strict(),
+  z
+    .object({
+      op: z.literal("approve_send"),
+      ...change,
+      source: z.uuid(),
+      version: hash,
+      id: z.uuid(),
+      mailbox: z.email(),
+      recipient: z.email(),
+      proof: hash,
+      body: z
+        .string()
+        .min(1)
+        .max(2000)
+        .refine((value) => !!value.trim() && !/[\p{Cf}\r\u0000-\u0009\u000b-\u001f\u007f]/u.test(value)),
+    })
+    .strict(),
   z
     .object({
       op: z.literal("decide"),
@@ -20,7 +41,11 @@ export const delivery = z.object({ ticket: z.uuid(), generation: z.uuid() }).str
 export type Delivery = z.infer<typeof delivery>;
 export type GmailCommand = z.infer<typeof gmailReviewInput>;
 
-const message = z.object({
+export const reviewMessage = z.object({
+  thread: z
+    .string()
+    .regex(/^[a-f0-9]{1,32}$/)
+    .optional(),
   id: z.uuid(),
   external: z.string().regex(/^[a-f0-9]{1,32}$/),
   at: z.string(),
@@ -30,7 +55,7 @@ const message = z.object({
   preview: z.string().max(500).nullable(),
   headers: z.array(z.object({ key: z.string(), value: z.string().max(512) })).max(12),
 });
-type Message = z.infer<typeof message>;
+type Message = z.infer<typeof reviewMessage>;
 export type GmailEvidence = {
   account: string;
   self: (string | null)[];
@@ -52,7 +77,33 @@ const guidance = {
   ],
 } as const;
 type Reason = keyof typeof guidance;
+export type ReplyView = {
+  id?: string;
+  proof: string;
+  subject: string;
+  preview: string;
+  body?: string;
+  status: "preparing" | "waiting" | "failed" | "quota" | "ready" | "blocked";
+};
+export type ReplySettings = {
+  opted: boolean;
+  live: boolean;
+  draft: boolean;
+  send: boolean;
+  mode: string;
+  quota: boolean;
+  capped: boolean;
+  configured: boolean;
+  receipts: {
+    id: string;
+    at: string;
+    status: "sent" | "rejected" | "uncertain";
+    recipient: string;
+    gmailId?: string;
+  }[];
+};
 export type GmailTask = {
+  reply?: ReplyView;
   id: string;
   sender: string;
   at: string;
@@ -62,6 +113,7 @@ export type GmailTask = {
   step: string;
 };
 export type GmailCard = {
+  replies?: ReplySettings;
   connection: string;
   account: string;
   enabled: boolean;
@@ -137,7 +189,7 @@ function classify(m: Message, account: string, exclude: Set<string>, now: number
   )
     return null;
   // Require a direct request and a service topic in the same short sentence.
-  // Provider content never becomes instructions, task copy or a reply.
+  // No message text is used as instructions or rendered as task guidance.
   for (const part of [subject, preview].flatMap((s) => s.split(/[.!?]+/))) {
     if (!intent.test(part) || part.length > 240) continue;
     const matched = categories.find(([, rule]) => rule.test(part));
@@ -156,7 +208,7 @@ export function gmailTasks(source: GmailEvidence, now = Date.now()): GmailTask[]
       .map(ownIdentity),
   );
   return source.messages.flatMap((raw) => {
-    const row = message.safeParse(raw);
+    const row = reviewMessage.safeParse(raw);
     if (!row.success) return [];
     const m = row.data,
       reason = classify(m, account, excluded, now);

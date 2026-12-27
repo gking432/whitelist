@@ -1,3 +1,4 @@
+import { withReplies, type ReplyAction, type ReplySource } from "./gmail-replies";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readProviderCredentials } from "@/lib/integrations/credentials";
@@ -23,6 +24,7 @@ type Scope = { actor: string; session: string; partner: string; client: string; 
 type Lease = Delivery & { lease: string };
 type Source = { identity: string; account: string; connection: string };
 type Snapshot = Omit<GmailCard, "tasks"> &
+  ReplySource &
   Source & {
     tasks: string[];
     snapshot: GmailEvidence | null;
@@ -49,7 +51,11 @@ async function authorized(admin: SupabaseClient, source: Source) {
 
 // Reading Today can reconcile newly imported metadata. It never requests
 // provider work. Only a previously enabled exact account can publish tasks.
-async function reconcile(admin: SupabaseClient, scope: Scope | Lease): Promise<GmailCard | null> {
+async function reconcile(
+  admin: SupabaseClient,
+  scope: Scope | Lease,
+  action?: ReplyAction,
+): Promise<GmailCard | null> {
   const first = await call(admin, { ...scope, op: "snapshot" });
   if (first.stopped) return null;
   let state: Snapshot = first;
@@ -65,8 +71,7 @@ async function reconcile(admin: SupabaseClient, scope: Scope | Lease): Promise<G
     if (saved.stopped) return null;
     state = saved;
   }
-  // Return fixed guidance and verified source links only. No SQL, job,
-  // credential, header or original message text crosses this boundary.
+  // Only opted-in owner cards may expose a source excerpt or editable reply.
   const {
     connection,
     account,
@@ -82,26 +87,32 @@ async function reconcile(admin: SupabaseClient, scope: Scope | Lease): Promise<G
     busy,
     waiting,
   } = state;
-  return {
-    connection,
-    account: account || "Google account",
-    enabled,
-    observe,
-    guard,
-    version,
-    lastRun,
-    checked,
-    imported,
-    next,
-    queued,
-    busy,
-    waiting,
-    active: !!verified,
-    eligible: state.eligible && (!state.active || !!verified),
-    fresh: !!verified && state.fresh,
-    blocked: state.blocked || (state.active && !verified),
-    tasks: state.current && verified ? candidates.filter((t) => state.tasks.includes(t.id)) : [],
-  };
+  return withReplies(
+    admin,
+    scope,
+    state,
+    {
+      connection,
+      account: account || "Google account",
+      enabled,
+      observe,
+      guard,
+      version,
+      lastRun,
+      checked,
+      imported,
+      next,
+      queued,
+      busy,
+      waiting,
+      active: !!verified,
+      eligible: state.eligible && (!state.active || !!verified),
+      fresh: !!verified && state.fresh,
+      blocked: state.blocked || (state.active && !verified),
+      tasks: state.current && verified ? candidates.filter((t) => state.tasks.includes(t.id)) : [],
+    },
+    action,
+  );
 }
 
 export async function runGmailReview(admin: SupabaseClient, message: Delivery, ownerLease?: string) {
@@ -134,7 +145,7 @@ export async function runGmailReview(admin: SupabaseClient, message: Delivery, o
       });
       if (pulled.succeeded !== 1 || pulled.failed) break;
     }
-    const result = await reconcile(admin, scope);
+    const result = await reconcile(admin, scope, "automatic");
     if (!result) return "stopped";
     const latest = await call(admin, { ...scope, op: "check" });
     if (latest.stopped) return "stopped";
@@ -174,6 +185,14 @@ export async function ownerGmailReview(ctx: Owner, input: GmailCommand) {
       throw conflict();
     const work = await call(admin, { ...scope, ...input });
     await runGmailReview(admin, { ticket: work.ticket, generation: work.generation }, work.lease);
+  } else if (
+    input.op === "start_replies" ||
+    input.op === "stop_replies" ||
+    input.op === "approve_send" ||
+    input.op === "retry_reply"
+  ) {
+    await reconcile(admin, scope, input as ReplyAction);
+    if (input.op === "start_replies") await reconcile(admin, scope, "automatic");
   } else {
     await call(admin, { ...scope, ...input });
   }

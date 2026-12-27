@@ -1,4 +1,4 @@
-export const EXPECTED_SCHEMA_VERSION = "20261224012804_owner_gmail_review";
+export const EXPECTED_SCHEMA_VERSION = "20261227211029_gmail_reply_approvals";
 
 export function schemaVersionIsCompatible(
   actual: string | null | undefined,
