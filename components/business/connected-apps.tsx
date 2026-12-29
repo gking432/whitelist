@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { validTimeZone } from "@/lib/business/daily-brief";
 import type { ConnectedApp, ConnectionsSnapshot, ConnectionProviderOption, OwnerProvider } from "@/lib/connections/types";
+import { CustomerChannels } from "./customer-channels";
 import { GmailReview } from "./gmail-review";
 import { ConnectedIntake, type IntakeSetupReceipt } from "./connected-intake";
 import { OnboardingProgress } from "./onboarding-progress";
@@ -203,6 +204,7 @@ export function ConnectedApps({ snapshot, showDiscovery, reviewScope, outcome, t
     <p className="mt-2 text-sm leading-7 text-slate-500">Your accounts, records and update status in one place.</p>
     {reviewScope && snapshot.apps.some(a=>a.provider==="google_workspace") &&
       <GmailReview key={reviewScope} scope={reviewScope} disabled={busy} />}
+    {reviewScope && <CustomerChannels key={"inboxes:"+reviewScope} scopeKey={reviewScope} providers={snapshot.providers ?? []} apps={snapshot.apps} disabled={busy} inboxesOnly onChange={()=>{}} />}
     {showDiscovery && <Link className="mt-4 flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800" href="/client/customers"><span>Customers</span><span>Discover customers · Connect messages and payments →</span></Link>}
     <div className="mt-4"><OnboardingProgress current="apps" /></div>
     {sourceRunId ? <section className="mt-5 rounded-xl border border-blue-100 bg-blue-50/40 p-4 text-sm leading-6 text-slate-600" aria-label="Saved work CRM handoff"><h2 className="font-medium">Customer review from saved work</h2><p className="mt-1">Check its <Link href="/client/todo" className="underline">To-do handoff</Link>, then choose an exact HubSpot contact or review a deliberately new customer.</p><details className="mt-2 text-xs"><summary className="cursor-pointer">Work reference</summary><p className="break-all">{sourceRunId}</p></details></section> : null}

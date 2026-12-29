@@ -12,11 +12,11 @@ export const channelBinding = z.union([stripeBinding,
   z.object({ kind: metaKind, page: metaId, token: access, owner: metaId }).strict()]);
 export type ChannelBinding = z.infer<typeof channelBinding>;
 type Row = Record<string, unknown>;
-export type ChannelEvent = { id: string; peer: string; at: string; label: string; hint?: string; email?: string; incoming: boolean; blocked?: boolean; sealed?: string };
+export type ChannelEvent = { id: string; peer: string; at: string; label: string; hint?: string; email?: string; incoming: boolean; blocked?: boolean; sealed?: string; thread?:string; direct?:boolean };
 export type ChannelRead = { account: string; name: string; events: ChannelEvent[]; limited: boolean };
 const object = (v: unknown): Row => v && typeof v === "object" && !Array.isArray(v) ? v as Row : {};
 const display = (value: unknown) => typeof value === "string" && !/[\p{Cc}\p{Cf}<>]|https?:|[A-Za-z0-9_-]{40}/u.test(value) ? value.trim().slice(0, 80) : "";
-const stop = (value: unknown) => typeof value === "string" && /^(?:please\s+)?(?:stop(?:all)?|unsubscribe|opt[ -]?out|cancel|end|quit|revoke|do not (?:contact|text|message) me)\b/i.test(value.trim());
+const stop = (value: unknown) => typeof value === "string" && /(?:^(?:please\s+)?(?:cancel|end|quit|revoke)\b|\b(?:stop(?:all)?|unsubscribe|opt[ -]?out|remove me|no more messages|(?:do not|don['’]?t) (?:contact|text|message|dm) me)\b)/i.test(value.trim());
 function date(value: unknown) {
   const time = typeof value === "string" ? Date.parse(value) : NaN;
   return Number.isFinite(time) && time <= Date.now() + 60000 ? new Date(time).toISOString() : null;
@@ -78,9 +78,10 @@ async function stripe(input: z.infer<typeof stripeBinding>, request: typeof fetc
 
 const graph = () => "https://graph.facebook.com/" + graphVersion();
 export async function listMetaPages(kind: MetaChannel, token: string, request = fetch) {
-  const result = await get(graph() + "/me/accounts?limit=50&fields=id,name,access_token" +
+  const result = await get(graph() + "/me/accounts?limit=50&fields=id,name,tasks,access_token" +
     (kind === "instagram_messaging" ? ",instagram_business_account{id,username}" : ""), "Bearer " + access.parse(token), request);
   return rows(result.data, 50).flatMap(row => {
+    if(!Array.isArray(row.tasks)||!row.tasks.includes("MESSAGING"))return [];
     const instagram = object(row.instagram_business_account);
     const owner = kind === "instagram_messaging" ? instagram.id : row.id;
     const parsed = channelBinding.safeParse({ kind, page: row.id, owner, token: row.access_token });
@@ -89,18 +90,24 @@ export async function listMetaPages(kind: MetaChannel, token: string, request = 
   });
 }
 type SealExcerpt = (peer:string,id:string,snippet:string)=>string | undefined;
-async function meta(input: Extract<ChannelBinding, { page: string }>, request: typeof fetch, seal?:SealExcerpt) {
+export type InboxBinding = Extract<ChannelBinding,{page:string}>;
+export async function meta(input: InboxBinding, request: typeof fetch, seal?:SealExcerpt, peer?:string) {
   const instagram = input.kind === "instagram_messaging", auth = "Bearer " + input.token;
   const page = await get(graph() + "/me?fields=id,name" + (instagram ? ",instagram_business_account{id,username}" : ""), auth, request);
   const ig = object(page.instagram_business_account);
   requireRead(page.id === input.page && (instagram ? ig.id === input.owner : page.id === input.owner));
   const source = await get(graph() + "/" + input.page + "/conversations?platform=" + (instagram ? "instagram" : "messenger") +
-    "&limit=10&fields=id,messages.limit(20){id,created_time,from,to,message}", auth, request);
+    (peer?"&user_id="+metaId.parse(peer):"")+"&limit=10&fields=id,messages.limit(20){id,created_time,from,to,message}", auth, request);
   let limited = !!object(source.paging).next;
   const events: ChannelEvent[] = [];
-  for (const conversation of rows(source.data, 10)) {
+  const conversations=rows(source.data,10);
+  if(peer) requireRead(conversations.length===1);
+  for (const conversation of conversations) {
     const messages = object(conversation.messages);
-    limited ||= !!object(messages.paging).next;
+    const thread=typeof conversation.id==="string"&&/^[\w=:.+\/-]{1,320}$/.test(conversation.id)?conversation.id:undefined;
+    const start=events.length;
+    const more=!!object(messages.paging).next;
+    limited ||= more;
     for (const row of rows(messages.data, 20)) {
       const from = object(row.from), recipients = object(row.to).data;
       if (!Array.isArray(recipients) || recipients.length !== 1 || !metaId.safeParse(from.id).success ||
@@ -110,9 +117,15 @@ async function meta(input: Extract<ChannelBinding, { page: string }>, request: t
       const other = incoming ? from : to, at = date(row.created_time);
       if (!at || other.id === input.page || other.id === input.owner) continue;
       const snippet = seal && textSelection.safeParse(row.message);
-      const sealed = snippet?.success ? seal?.(String(other.id),row.id,snippet.data.slice(0,100)) : undefined;
-      events.push({ id: row.id, peer: String(other.id), ...(sealed ? {sealed} : {}), hint: display(other.name ?? other.username), at, incoming,
+      const sealed = snippet?.success ? seal?.(String(other.id),row.id,snippet.data) : undefined;
+      events.push({ id: row.id, thread, peer: String(other.id), ...(sealed ? {sealed} : {}), hint: display(other.name ?? other.username), at, incoming,
         label: incoming ? "Message received" : "Message sent", blocked: incoming && stop(row.message) });
+    }
+    // Bad, group, partial or equivocal conversations can never authorize a reply.
+    const batch=events.slice(start);
+    if(thread&&!more&&batch.length===(messages.data as unknown[]).length&&new Set(batch.map(e=>e.peer)).size===1&&
+       new Set(batch.map(e=>e.id)).size===batch.length){
+      for(const e of batch)e.direct=true;
     }
   }
   return finish(input.page + "/" + input.owner, display(instagram ? ig.username : page.name) || input.owner, events, limited);

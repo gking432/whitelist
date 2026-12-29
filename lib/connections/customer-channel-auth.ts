@@ -5,9 +5,9 @@ import { connectionsContextDecision } from "./context";
 import { googleOnboardingRequestOrigin, readGoogleOnboardingSessionId } from "@/lib/auth/google-onboarding";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getAppUrl, getMetaOAuthClient } from "@/lib/env";
+import { getAppUrl } from "@/lib/env";
 import { decryptSecret, encryptSecret, isSecretsEncryptionConfigured, safeEqualSecrets } from "@/lib/integrations/secrets";
-import { graphVersion, metaChannelReady, type MetaChannel } from "./customer-channel-config";
+import { graphVersion, inboxClient, inboxConfig, inboxScopes, metaChannelReady, type MetaChannel } from "./customer-channel-config";
 import { metaKind } from "./customer-channel-read";
 
 export const privateHeaders = { "Cache-Control": "private, no-store", Vary: "Cookie, X-Workstation-Scope", "Referrer-Policy": "no-referrer" };
@@ -59,13 +59,13 @@ export function withHandoff(response: NextResponse, value?: Handoff) {
   return response;
 }
 export function startInbox(ctx: Context, kind: MetaChannel, onboarding: boolean) {
-  const app = getMetaOAuthClient();
+  const app = inboxClient();
   if (!app || !metaChannelReady(kind) || !isSecretsEncryptionConfigured()) throw new Error("Setup required");
   const state = randomUUID();
   const url = new URL("https://www.facebook.com/"+graphVersion()+"/dialog/oauth");
-  const permissions = kind === "instagram_messaging" ? "instagram_basic,instagram_manage_messages" : "pages_messaging";
+  const config=inboxConfig(kind);
   url.search = new URLSearchParams({client_id:app.clientId, redirect_uri:channelOrigin()+callbackPath, response_type:"code",
-    state,scope:"pages_show_list,pages_read_engagement,pages_manage_metadata,"+permissions}).toString();
+    state,...(config?{config_id:config}:{scope:inboxScopes(kind).join(",")})}).toString();
   return withHandoff(NextResponse.json({url:url.href},{headers:privateHeaders}),
     {purpose:"customer-inbox-v1",...identity(ctx),kind,onboarding,state,expires:Date.now()+ttl*1000});
 }
@@ -83,7 +83,7 @@ export async function finishInbox(request: NextRequest) {
     if (!attempt || attempt.token || params.getAll("state").length!==1 ||
       !safeEqualSecrets(attempt.state,params.get("state")!)) return back(false,"denied");
     onboarding = attempt.onboarding;
-    const code = params.get("code"), app = getMetaOAuthClient();
+    const code = params.get("code"), app = inboxClient();
     if (!app || !code || params.has("error") || code.length>4096 || params.getAll("code").length!==1)
       return withHandoff(back(onboarding,"denied"));
     const exchange = await fetch("https://graph.facebook.com/"+graphVersion()+"/oauth/access_token", {
@@ -93,6 +93,19 @@ export async function finishInbox(request: NextRequest) {
     if (!exchange.ok) return withHandoff(back(onboarding,"denied"));
     const body = await exchange.json();
     if (body.error || attempt.expires <= Date.now()) return withHandoff(back(onboarding,"denied"));
-    return withHandoff(back(onboarding,"choose"),{...attempt,token:token.parse(body.access_token)});
-  } catch { return back(onboarding,"denied"); }
+    // The Page token inherits the lifetime of the authorization used by /me/accounts.
+    const graph="https://graph.facebook.com/"+graphVersion();
+    const extended=await fetch(graph+"/oauth/access_token",{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000),
+      body:new URLSearchParams({client_id:app.clientId,client_secret:app.clientSecret,grant_type:"fb_exchange_token",fb_exchange_token:token.parse(body.access_token)})});
+    if(!extended.ok)throw Error();
+    const result=await extended.json();
+    if(result.error||!Number.isFinite(result.expires_in)||result.expires_in<=ttl)throw Error();
+    const access=token.parse(result.access_token);
+    const permissions=await fetch(graph+"/me/permissions",{method:"GET",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10000),
+      headers:{Authorization:"Bearer "+access}});
+    if(!permissions.ok)throw Error();
+    const grants=z.object({data:z.array(z.object({permission:z.string(),status:z.string()})).max(100)}).parse(await permissions.json());
+    if(attempt.expires<=Date.now()||!inboxScopes(attempt.kind).every(scope=>grants.data.some(g=>g.permission===scope&&g.status==="granted")))throw Error();
+    return withHandoff(back(onboarding,"choose"),{...attempt,token:access});
+  } catch { return withHandoff(back(onboarding,"denied")); }
 }

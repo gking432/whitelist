@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { channelInput, sourceLabels, type Directory, type ChannelInput } from "../../lib/connections/customer-channel-contract";
+import { MetaInbox } from "./meta-inbox";
 import { CustomerDiscovery, CustomerTimeline } from "./customer-discovery";
 
 const button = "min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 focus-visible:ring-2 disabled:opacity-50";
@@ -11,7 +12,7 @@ type Account = Directory["accounts"][number];
 type Target = { account: Account; candidate: Account["candidates"][number] } | "text";
 type Page = Extract<ChannelInput,{op:"bind"}> & {label:string};
 type Props = {
-  scopeKey:string; disabled?:boolean; embedded?:boolean;
+  scopeKey:string; inboxesOnly?:boolean; disabled?:boolean; embedded?:boolean;
   providers:{key:string; available:boolean}[];
   apps:{id:string; provider:string; readOnly:boolean; paused:boolean; status:string; account:string|null}[];
   onChange:()=>void;
@@ -75,7 +76,7 @@ function ConfirmCustomer({directory, target, save, cancel}: {
   </div>;
 }
 
-export function CustomerChannels({scopeKey,providers,apps,disabled,embedded,onChange}:Props) {
+export function CustomerChannels({scopeKey,providers,apps,disabled,embedded,inboxesOnly,onChange}:Props) {
   const [directory,setDirectory] = useState<Directory>(), [pages,setPages] = useState<Page[]>([]);
   const [target,setTarget] = useState<Target>(), [busy,setBusy] = useState(false);
   const [notice,setNotice] = useState(""), [error,setError] = useState("");
@@ -123,17 +124,28 @@ export function CustomerChannels({scopeKey,providers,apps,disabled,embedded,onCh
         status===403 ? "Check your owner session and Page permissions, then reload." : "Couldn’t verify this source. Check setup and refresh before retrying. You can continue later.");
     } finally { request.current=null; if (!controller.signal.aborted) setBusy(false); }
   }
-  return <fieldset disabled={busy || disabled} className="min-w-0 space-y-3 rounded-2xl bg-slate-50 p-4 text-left text-sm leading-6 text-slate-700">
+  const connectInboxes=<>
+      {(["instagram_messaging","facebook_messenger"] as const).map(kind=><div key={kind}>
+        {available(kind) ? <button className={button} type="button" onClick={()=>void run({op:"authorize",kind,onboarding:!!embedded})}>Connect {sourceLabels[kind]}</button> :
+          <p>{sourceLabels[kind]} · Platform setup needed. Ask your Meridian operator to enable Meta access for this channel.</p>}
+        <p className="text-xs">{kind==="instagram_messaging" ? "Requires a professional account linked to a Facebook Page." : "Page inbox access is separate from lead forms."}</p>
+      </div>)}
+  </>;
+  if(inboxesOnly)return <fieldset disabled={busy||disabled} className="mt-4 min-w-0 space-y-3 rounded-2xl bg-slate-50 p-4 text-sm leading-6 text-slate-700">
+    <legend className="float-left w-full font-semibold text-slate-900">Customer inboxes</legend>
+    <p className="clear-both">Authorize Page access, then choose the inbox in Customers. Drafting and sending are off until you enable them.</p>
+    {connectInboxes}
+    <a className="inline-flex min-h-11 items-center font-medium text-blue-700 underline" href="/client/customers#inboxes">Manage inboxes and review replies</a>
+    {busy&&<p role="status">Opening Meta…</p>}
+    {error&&<p role="alert">{error}</p>}
+  </fieldset>;
+  return <fieldset id="sources" disabled={busy || disabled} className="min-w-0 space-y-3 rounded-2xl bg-slate-50 p-4 text-left text-sm leading-6 text-slate-700">
     <legend className="float-left w-full font-semibold text-slate-900">Messages and payments · Optional</legend>
     {returned==="denied" && !directory && <p role="status">Authorization wasn’t completed. Try again or continue without this inbox.</p>}
     {target && directory ? <ConfirmCustomer directory={directory} target={target} cancel={()=>setTarget(undefined)} save={input=>void run(input)} /> : <>
-      <p className="clear-both">Add one text or review recent activity. Meta may request messaging and Page management permissions. Meridian only reads activity here and won’t send messages or take payments.</p>
+      <p className="clear-both">Add one text or review recent activity. Meta may request messaging and Page management permissions. Connecting only reads recent activity. Enable drafting and individual approved replies separately in Customers. Reconnecting the same Page turns off background checks until you enable them again.</p>
       {available("iphone_text") ? <button className={button} type="button" onClick={()=>void run({op:"read"},true)}>Add an iPhone text</button> : <p>iPhone texts need secure storage setup.</p>}
-      {(["instagram_messaging","facebook_messenger"] as const).map(kind=><div key={kind}>
-        {available(kind) ? <button className={button} type="button" onClick={()=>void run({op:"authorize",kind,onboarding:!!embedded})}>Connect {sourceLabels[kind]}</button> :
-          <p>{sourceLabels[kind]} · Platform setup needed</p>}
-        <p className="text-xs">{kind==="instagram_messaging" ? "Requires a professional account linked to a Facebook Page." : "Page inbox access is separate from lead forms."}</p>
-      </div>)}
+      {connectInboxes}
       <details><summary className="min-h-11 cursor-pointer py-2">Already take payments with Stripe?</summary>
         <p>Optional · Read live customer payments and refunds. Requires a restricted read key.</p>
         {stripe.length ? stripe.map(a=><button type="button" key={a.id} className={button} disabled={a.paused || a.status!=="connected" || directory?.accounts.some(entry=>entry.stripe===a.id)}
@@ -164,8 +176,10 @@ export function CustomerChannels({scopeKey,providers,apps,disabled,embedded,onCh
 
 export function CustomerReview(props: Omit<Props,"onChange">) {
   const [revision,refresh] = useState(0);
+  const [activity,update] = useState(0);
   return <>
-    <CustomerChannels {...props} onChange={()=>refresh(v=>v+1)} />
-    <CustomerDiscovery key={revision} {...props} />
+    <CustomerChannels key={activity} {...props} onChange={()=>refresh(v=>v+1)} />
+    {!props.embedded && <MetaInbox key={props.scopeKey+":"+revision} scope={props.scopeKey} onActivity={()=>update(v=>v+1)} />}
+    <CustomerDiscovery key={revision+":"+activity} {...props} />
   </>;
 }

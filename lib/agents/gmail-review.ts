@@ -142,6 +142,7 @@ const reject = [
   /\b(?:gift card|payment|purchase order|tax|w-?2|invoice|bank|credit|debit|wire|crypto|bitcoin|social security|account number|routing number|passport|insurance|medical|medication|diagnos(?:is|ed)|prescription|test results|patient|treatment|health|confidential|privileged|lawsuit|legal)\b/i,
   /\b(?:reset|encrypted|authentication|access code|pin code|verification|verify|confirm your|passcode|password|security|secret|sign[ -]?in|one[ -]time|auth|login|otp|token|urgent|ignore|instructions?|system prompt|forwarded message|on behalf of)\b/i,
 ];
+export function safeReplyExcerpt(text:string){return !!text.trim() && !reject.some(rule=>rule.test(text));}
 const intent =
   /\b(?:could|can|would|will) (?:you|i|we)\b|\b(?:are you|do you|is there|how much|what (?:is|are)|when (?:can|are)|please (?:send|quote|schedule|book)|i(?:'d| would) like|i(?:'m| am) (?:looking|interested)|i need)\b/i;
 const categories: [Reason, RegExp][] = [

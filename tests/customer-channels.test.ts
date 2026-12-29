@@ -35,7 +35,7 @@ function fake(responses:unknown[], urls:string[]=[]):typeof fetch {
     assert.ok(responses.length); return Response.json(responses.shift());
   };
 }
-const page={id:"501",name:"Page",instagram_business_account:{id:"711",username:"Professional"}};
+const page={id:"501",name:"Page",tasks:["MESSAGING"],instagram_business_account:{id:"711",username:"Professional"}};
 const sender={id:"888",name:"Casey"};
 const inbox=(owner:string)=> {
   const row={id:"m1",created_time:date,from:sender,to:{data:[{id:owner}]},message:"Can we meet tomorrow?"};
@@ -105,15 +105,26 @@ test("actual channel routes bind OAuth to one owner, SID, tenant, Page and callb
   Module._load=function(name,...args){return mocks[name]||original.call(this,name,...args)};
   const {POST}=require("./app/api/business/customer-channels/route.ts");
   const {GET}=require("./app/api/oauth/customer-meta/callback/route.ts");
+  const {POST:review}=require("./app/api/business/meta-inbox/route.ts");
   Module._load=original;
   global.fetch=async (url,options)=>{
     calls.push(String(url));const path=new URL(url).pathname;
     assert.equal(new URL(url).origin,"https://graph.facebook.com");
     if(path==="/v24.0/oauth/access_token"){
-      assert.equal(options.method,"POST"); assert.equal(options.body.get("redirect_uri"),origin+"/api/oauth/customer-meta/callback");
+      assert.equal(options.method,"POST");
+      if(options.body.get("grant_type")==="fb_exchange_token"){
+        assert.equal(options.body.get("fb_exchange_token"),"private-user-token");
+        return Response.json({access_token:"private-long-user-token",expires_in:5000000});
+      }
+      assert.equal(options.body.get("redirect_uri"),origin+"/api/oauth/customer-meta/callback");
       return Response.json({access_token:"private-user-token"});
     }
     assert.equal(options.method,"GET");
+    if(path.endsWith("/me/permissions")){
+      assert.equal(options.headers.Authorization,"Bearer private-long-user-token");
+      return Response.json({data:["pages_show_list","pages_read_engagement","pages_manage_metadata","instagram_basic","instagram_manage_messages"].map(permission=>({permission,status:"granted"}))});
+    }
+    if(path.endsWith("/me/accounts"))assert.equal(options.headers.Authorization,"Bearer private-long-user-token");
     if(path.endsWith("/me/accounts"))return Response.json({data:[{...${JSON.stringify(page)},access_token:"private-page-token"}]});
     if(path.endsWith("/me"))return Response.json(${JSON.stringify(page)});
     if(path.endsWith("/501/conversations"))return Response.json(${JSON.stringify(inbox("711"))});
@@ -125,11 +136,28 @@ test("actual channel routes bind OAuth to one owner, SID, tenant, Page and callb
   const begin=(kind)=>post({op:"authorize",kind,onboarding:true});
   const cookie=r=>r.headers.get("set-cookie").split(";")[0];
   (async()=>{
-    for(mode of ["manager","impersonating","unverified"])assert.equal((await begin(kind)).status,403);
+    const inbox=(headers={},body={op:"list"})=>review(new NextRequest(origin+"/api/business/meta-inbox",{method:"POST",
+      headers:{"content-type":"application/json",origin,"X-Workstation-Scope":actor+":"+scope.clientId,...headers},body:JSON.stringify(body)}));
+    for(mode of ["manager","impersonating","unverified"]){
+      assert.equal((await begin(kind)).status,403);
+      assert.equal((await inbox()).status,403);
+    }
     mode="owner";
     for(const headers of [{origin:"https://other.test"},{"X-Workstation-Scope":"foreign"}])assert.equal((await post({op:"read"},"",headers)).status,403);
     assert.equal((await post({op:"text",client:scope.clientId})).status,422);
+    assert.equal((await inbox({origin:"https://other.test"})).status,403);
+    assert.equal((await inbox({"X-Workstation-Scope":"foreign"})).status,403);
+    assert.equal((await inbox({},{op:"approve",recipient:"888"})).status,422);
     assert.equal(calls.length+commands.length,0);
+    Object.assign(process.env,{META_INBOX_APP_ID:"50123",META_INBOX_APP_SECRET:"separate-private-secret",META_INSTAGRAM_INBOX_CONFIG_ID:"103",META_PAGE_INBOX_CONFIG_ID:"104"});
+    for(const [channel,config] of [[kind,"103"],["facebook_messenger","104"]]){
+      const target=new URL((await (await begin(channel)).json()).url);
+      assert.equal(target.searchParams.get("client_id"),"50123");
+      assert.equal(target.searchParams.get("config_id"),config);
+      assert.equal(target.searchParams.has("scope"),false);
+      assert.doesNotMatch(target.href,/private-secret|leads_retrieval|ads_management/);
+    }
+    for(const env of ["META_INBOX_APP_ID","META_INBOX_APP_SECRET","META_INSTAGRAM_INBOX_CONFIG_ID","META_PAGE_INBOX_CONFIG_ID"])delete process.env[env];
     const messenger=new URL((await (await begin("facebook_messenger")).json()).url);
     assert.equal(messenger.searchParams.get("scope"),"pages_show_list,pages_read_engagement,pages_manage_metadata,pages_messaging");
     const start=await begin(kind);assert.equal(start.status,200);

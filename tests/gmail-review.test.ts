@@ -210,6 +210,10 @@ test("delivery requires the exact deployment and encrypted capability, with no q
   const [trigger] = config.functions["app/api/queues/gmail-review/route.ts"].experimentalTriggers;
   assert.equal(trigger.type, "queue/v2beta");
   assert.equal(trigger.topic, "meridian-gmail-review");
+  const [inbox] = config.functions["app/api/queues/meta-inbox/route.ts"].experimentalTriggers;
+  assert.equal(inbox.topic, "meridian-meta-inbox");
+  assert.equal(inbox.type, "queue/v2beta");
+  assert.equal(inbox.maxDeliveries, 4);
   assert.equal(trigger.maxDeliveries, 4);
   exercise(`
     const assert=require("node:assert/strict");
@@ -219,10 +223,15 @@ test("delivery requires the exact deployment and encrypted capability, with no q
     const message={ticket:crypto.randomUUID(),generation:crypto.randomUUID()};
     (async()=>{
       assert.equal(await q.scheduleGmailReview(message,900),false);
+      assert.equal(await q.scheduleReview(q.inboxTopic,message,900),false);
       const deployment="dpl_current",payload=encryptSecret(JSON.stringify({deployment,topic:q.topic,message}));
       assert.equal(q.openDelivery(payload),null);
       Object.assign(process.env,{VERCEL:"1",VERCEL_ENV:"preview",VERCEL_DEPLOYMENT_ID:deployment});
       assert.deepEqual(q.openDelivery(payload),message);
+      const inbox=encryptSecret(JSON.stringify({deployment,topic:q.inboxTopic,message}));
+      assert.equal(q.openDelivery(payload,q.inboxTopic),null);
+      assert.equal(q.openDelivery(inbox),null);
+      assert.deepEqual(q.openDelivery(inbox,q.inboxTopic),message);
       assert.equal(q.openDelivery(message),null);
       assert.equal(q.openDelivery(encryptSecret(JSON.stringify({deployment,topic:"other",message}))),null);
       process.env.VERCEL_DEPLOYMENT_ID="dpl_old";

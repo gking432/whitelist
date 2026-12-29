@@ -8,7 +8,7 @@ import { textSelection, sourceLabels, type ChannelInput, type Directory, type So
 import { metaChannelReady } from "./customer-channel-config.ts";
 import type { DiscoveryResult, Moment } from "./customer-discovery.ts";
 
-type Context = { admin: SupabaseClient; actor: string; session: string; scope: { partnerId: string; clientId: string } };
+export type Context = { admin: SupabaseClient; actor: string; session: string; scope: { partnerId: string; clientId: string } };
 type SavedAccount = { id: string; revision: string; label: string; kind: SourceKind; external: string; at: string; limited: boolean; stripe: string | null; events: ChannelEvent[] | null };
 type Snapshot = {
   version: string; ready: boolean; external: boolean; accounts: SavedAccount[];
@@ -25,16 +25,16 @@ async function rpc(ctx: Context, command: object) {
   if (!data) throw new Error("Unavailable");
   return data;
 }
-const associated = (ctx: Context, type: string) => [ctx.scope.partnerId, ctx.scope.clientId, type].join("/");
-function seal(ctx: Context, type: string, value: unknown) {
+const associated = (ctx: Pick<Context,"scope">, type: string) => [ctx.scope.partnerId, ctx.scope.clientId, type].join("/");
+export function seal(ctx: Pick<Context,"scope">, type: string, value: unknown) {
   return encryptSecret(JSON.stringify({ context: associated(ctx,type), value }));
 }
-function open(ctx: Context, type: string, encrypted: string) {
+export function open(ctx: Pick<Context,"scope">, type: string, encrypted: string) {
   const decoded = JSON.parse(decryptSecret(encrypted));
   if (decoded.context !== associated(ctx,type)) throw conflict();
   return decoded.value;
 }
-function excerptContext(account: string, peer: string, id: string) {
+export function excerptContext(account: string, peer: string, id: string) {
   return "inbox/"+account+"/"+peer+"/"+hash(id);
 }
 function accountLabel(account: SavedAccount) {
@@ -113,9 +113,20 @@ async function stripeCredentials(ctx: Context,id: string) {
 
 export async function bindMeta(ctx: Context,binding: ChannelBinding) {
   if (binding.kind === "stripe" || !metaChannelReady(binding.kind)) throw conflict();
-  const feed = await readCustomerChannel(binding);
-  return rpc(ctx,{ op:"bind",kind:binding.kind,external:feed.account,label:feed.name,events:feed.events,limited:feed.limited,
-    encrypted:seal(ctx,binding.kind + "/" + feed.account,binding) });
+  const snapshot:Snapshot=await rpc(ctx,{op:"read"});
+  const existing=snapshot.accounts.find(a=>a.kind===binding.kind&&a.external===binding.page+"/"+binding.owner);
+  const linked=new Set(snapshot.matches.filter(m=>m.account===existing?.id).map(m=>m.peer));
+  const feed = await readCustomerChannel(binding,fetch,(peer,id,text)=>existing&&linked.has(peer)?
+    seal(ctx,excerptContext(existing.id,peer,id),text):undefined);
+  const values={kind:binding.kind,external:feed.account,label:feed.name,events:feed.events,limited:feed.limited,
+    encrypted:seal(ctx,binding.kind + "/" + feed.account,binding)};
+  if(existing){
+    const {data,error}=await ctx.admin.rpc("meta_inbox_command",{p_command:{op:"rebind",...values,actor:ctx.actor,session:ctx.session,
+      partner:ctx.scope.partnerId,client:ctx.scope.clientId,account:existing.id,revision:existing.revision}});
+    if(error||!data?.ok)throw conflict();
+    return data;
+  }
+  return rpc(ctx,{op:"bind",...values});
 }
 export async function changeCustomerChannel(ctx: Context, input: Exclude<ChannelInput,{op:"read"|"authorize"|"bind"}>) {
   if (input.op === "remove") return rpc(ctx,input);
@@ -143,7 +154,7 @@ export async function changeCustomerChannel(ctx: Context, input: Exclude<Channel
   if (feed.account !== stored.external) throw conflict();
   if (input.op === "link") {
     const current = state.accounts.find(a=>a.id===input.account && a.revision===input.revision);
-    const evidence = (events:ChannelEvent[]) => events.filter(e=>e.peer===input.peer).map(e=>[e.id,e.at,e.label,e.email,e.incoming,!!e.blocked,e.hint]);
+    const evidence = (events:ChannelEvent[]) => events.filter(e=>e.peer===input.peer).map(e=>[e.id,e.at,e.label,e.email,e.incoming,!!e.blocked,e.hint,e.thread,e.direct]);
     if (!current?.events || hash(evidence(feed.events))!==hash(evidence(current.events))) throw conflict();
     const excerpts = Object.fromEntries(feed.events.filter(e=>e.peer===input.peer && e.sealed).map(e=>[e.id,e.sealed]));
     return rpc(ctx,{...input,decision:hash(input),excerpts});

@@ -591,9 +591,11 @@ export function ActivationSetup({
                 Instagram & texting setup
               </h3>
               <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                These channels need operator setup and a real message test.
+                These delivery channels need operator setup and a real message test.
                 Texting can also require a business number and registration.
-                They stay marked as needing setup until verified.
+                They stay marked as needing setup until verified. For linked Page inboxes, use{" "}
+                <Link href="/client/customers#inboxes" className="underline">Instagram and Messenger reviews in Customers</Link>.
+                Inbox approval is managed separately.
               </p>
               <Link href="/client/support" className={`${secondaryClass} mt-3`}>
                 Request connection setup <ArrowRight className="size-4" />
