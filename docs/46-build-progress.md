@@ -2,6 +2,10 @@
 
 Updated December 29, 2026 (America/Chicago). Resume from this file and [the parallel development brief](45-parallel-build-brief.md). Scope remains [the complete product roadmap](44-nightly-launch-roadmap.md).
 
+## December 29 — onboarding status correction
+
+PR run `52536813235` passed the 13 Meta SQL groups, then timed out on the exact unavailable Instagram label. Restored both inbox status labels with operator guidance in a separate paragraph. Checked the other exact connection locators and left browser gates unchanged. All 61 focused tests passed, including rendered enabled and unavailable states, along with typecheck and changed-file lint. Push run `52536806628` hit a public ECR 429 before database startup. The release owner will verify the corrected browser run.
+
 ## December 29 — Instagram and Messenger inbox reviews
 
 From `dfb0084` in `/tmp/meridian-approved-replies-20261227`. One additive migration, `20261229134355_meta_inbox_reviews.sql`. The main workspace and stash are untouched. Hosted migration, CI, deployment and consent verification remain with the release owner.

@@ -127,7 +127,10 @@ export function CustomerChannels({scopeKey,providers,apps,disabled,embedded,inbo
   const connectInboxes=<>
       {(["instagram_messaging","facebook_messenger"] as const).map(kind=><div key={kind}>
         {available(kind) ? <button className={button} type="button" onClick={()=>void run({op:"authorize",kind,onboarding:!!embedded})}>Connect {sourceLabels[kind]}</button> :
-          <p>{sourceLabels[kind]} · Platform setup needed. Ask your Meridian operator to enable Meta access for this channel.</p>}
+          <>
+            <p>{sourceLabels[kind]} · Platform setup needed</p>
+            <p className="text-xs">Ask your Meridian operator to enable Meta access for this channel.</p>
+          </>}
         <p className="text-xs">{kind==="instagram_messaging" ? "Requires a professional account linked to a Facebook Page." : "Page inbox access is separate from lead forms."}</p>
       </div>)}
   </>;

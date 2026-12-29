@@ -27,6 +27,31 @@ test("Meta setup is gated independently from lead forms, iPhone handoff and Stri
   assert.deepEqual(get(true).filter(p=>p.setup==="source").map(p=>[p.key,p.available]),
     [["instagram_messaging",true],["facebook_messenger",false],["iphone_text",true]]);
 });
+test("onboarding renders each exact Meta setup status separately from operator guidance", () => {
+  const code = `
+    const { createElement } = require("react");
+    const { renderToStaticMarkup } = require("react-dom/server");
+    const { CustomerChannels } = require("./components/business/customer-channels.tsx");
+    const { ownerProviderOptions } = require("./lib/connections/provider-options.ts");
+    const options = { google:false, microsoft:false, secureStorage:true };
+    function render(enabled) {
+      const providers = ownerProviderOptions({...options, instagram:enabled, messenger:enabled});
+      return renderToStaticMarkup(createElement(CustomerChannels, {
+        providers, scopeKey:"owner:workspace", embedded:true, apps:[], onChange() {}
+      }));
+    }
+    console.log(JSON.stringify([render(false),render(true)]));
+  `;
+  const [off, on]: string[] = JSON.parse(execFileSync(process.execPath, ["--import","tsx","--eval",code], {encoding:"utf8"}));
+  for (const label of ["Instagram business DMs", "Facebook Page Messenger"]) {
+    assert.ok(off.includes(">" + label + " · Platform setup needed</p>"));
+    assert.ok(!off.includes(">Connect " + label + "</button>"));
+    assert.ok(on.includes(">Connect " + label + "</button>"));
+  }
+  assert.equal(off.match(/>Ask your Meridian operator to enable Meta access for this channel\.<\/p>/g)?.length, 2);
+  assert.ok(!on.includes("Platform setup needed"));
+});
+
 function fake(responses:unknown[], urls:string[]=[]):typeof fetch {
   return async (input,init)=>{
     assert.equal(init?.method,"GET"); assert.equal(init?.redirect,"error"); assert.equal(init.cache,"no-store");
